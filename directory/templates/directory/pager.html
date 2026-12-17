@@ -1,0 +1,2 @@
+{% load ui %}<div class="pager"><span>共 {{ rows.paginator.count }} 条记录</span>{% if rows.has_previous %}<a class="btn" aria-label="上一页" href="{% querystring page=rows.previous_page_number %}">{% icon 'back' %}</a>{% endif %}
+{{ rows.number }} / {{ rows.paginator.num_pages }}{% if rows.has_next %}<a class="btn" aria-label="下一页" href="{% querystring page=rows.next_page_number %}">{% icon 'chev' %}</a>{% endif %}</div>

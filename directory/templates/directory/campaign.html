@@ -1,0 +1,39 @@
+{% extends 'directory/base.html' %}{% load ui %}
+{% block subtitle %}{{ c.purpose }}{% endblock %}
+{% block actions %}<a class="btn" href="{{ c.get_absolute_url }}" target="_blank">英文报名页 {% icon 'external' %}</a><button class="primary" data-copy="{{ c.get_absolute_url }}">{% icon 'copy' %}复制链接</button>{% endblock %}
+{% block content %}
+<div class="panel padded">
+<div class="between"><h2>{% if c.is_open %}报名中{% else %}已结束{% endif %} · 截止 {{ c.ends_at|date:"Y-m-d H:i" }} UTC</h2>
+{% if c.is_open %}<form method="post" data-confirm="结束活动后，报名和联系入口都将关闭。确认结束？">{% csrf_token %}<button name="close" value="1">结束活动</button></form>{% endif %}</div>
+<div class="tags">{% for project in c.projects.all %}<span class="tag">{{ project.full_name }}</span>{% endfor %}</div></div>
+{% if confirmations %}<section class="panel padded">
+<h2>等待社交账号核验</h2><p>仅在收到报名人主动发送的验证标识后，填写所见的发送账号及标识。此处只接受报名页生成的标识，与第三方平台登录无关。</p>
+{% for r in confirmations %}<article class="link-row"><div><b>报名 #{{ r.id }} · {{ r.get_channel_display }}</b><p>截至 {{ r.social_expires_at|date:"m-d H:i" }} UTC</p></div>
+<form class="inline" method="post" action="{% url 'confirm_social' r.pk %}" autocomplete="off">{% csrf_token %}
+<input name="observed" required maxlength="500" placeholder="发送账号或主页地址" aria-label="发送账号或主页地址">
+<input name="reference" required maxlength="12" placeholder="报名验证标识" aria-label="报名验证标识">
+<button>核对并确认</button></form></article>{% endfor %}</section>{% endif %}
+<section class="panel padded">
+<h2>可联系贡献者</h2><p>仅显示本活动内贡献已核验、渠道已确认且授权有效的报名。每人仅可发起一次邀请。</p>
+<form class="filters compact">
+<select name="region" data-auto aria-label="常驻地区"><option value="">全部地区</option>{% for r in markets %}{% if r %}<option {% if request.GET.region == r %}selected{% endif %}>{{ r }}</option>{% endif %}{% endfor %}</select>
+<select name="language" data-auto aria-label="沟通语言"><option value="">全部语言</option>{% for l in languages %}<option {% if request.GET.language == l %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+<select name="channel" data-auto aria-label="联系方式"><option value="">全部渠道</option>{% for key,value in channels.items %}<option value="{{ key }}" {% if request.GET.channel == key %}selected{% endif %}>{{ value }}</option>{% endfor %}</select>
+</form>
+{% for r in rows %}<article class="link-row"><div class="link-info">
+<div class="tags"><b>报名 #{{ r.id }}</b><span>{{ r.project.full_name }}</span><span class="tag approved">已核验</span></div>
+<div class="line">{{ r.region|default:"地区未知" }} · {{ r.language }} · {% if r.channel == "inbox" %}站内信{% elif r.channel == "email" %}邮件 + 站内信{% else %}{{ r.get_channel_display }}{% endif %}{% if not r.project.sample %}<a href="{{ r.proof_url }}" target="_blank" rel="noreferrer">贡献凭证 {% icon 'external' %}</a>{% endif %}</div>
+{% if r.invitation %}{% if not r.is_social %}<p>已邀请：{{ r.invitation.message }}</p>{% endif %}{% if r.invitation.replied_at %}<p>回复：{{ r.invitation.reply }}</p>{% endif %}{% endif %}
+</div>
+{% if r.invitation %}<span class="tag">{{ r.invitation.sent_at|date:"Y-m-d H:i" }} UTC {% if r.is_social %}已查看{% else %}已邀请{% endif %}</span>{% elif r.is_social %}
+<form method="post" action="{% url 'reveal_social' r.pk %}" data-confirm="仅可查看一次。请确认此操作仅用于本次活动，且遵守报名人的联系偏好。">{% csrf_token %}<button name="confirm" value="yes">单次查看账号</button></form>
+{% else %}
+<button data-open="send-{{ r.id }}">发起邀请 {% icon 'arrow' %}</button>
+<dialog id="send-{{ r.id }}"><div class="dialog-content"><div class="between"><h2>邀请报名人 #{{ r.id }}</h2><button class="bare" data-close>{% icon 'x' %}</button></div>
+<form method="post" class="stack" action="{% url 'invite' r.pk %}">{% csrf_token %}
+<label>邀请内容<textarea name="message" rows="5" required maxlength="2000"></textarea></label>
+<small>{% if demo %}演示模式只记录站内消息。{% else %}仅用于本次活动，发出后不可重复邀请。{% endif %}</small>
+<button class="primary">确认发送</button></form></div></dialog>{% endif %}
+</article>{% empty %}<div class="empty">暂无符合条件的报名。</div>{% endfor %}{% include 'directory/pager.html' %}
+</section>
+{% endblock %}

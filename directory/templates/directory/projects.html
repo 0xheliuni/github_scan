@@ -1,0 +1,45 @@
+{% extends "directory/base.html" %}{% load ui %}
+{% block subtitle %}{% if saved %}查看你关注的仓库及最新增长。{% else %}探索热门开源仓库，发现活跃的开发者社区。{% endif %}{% endblock %}
+{% block actions %}<a class="btn" href="{% url 'export_csv' %}{% querystring %}">{% icon 'download' %}导出 CSV</a>
+<button class="primary" data-open="new-sync">{% icon 'sync' %}同步项目</button>{% endblock %}
+{% block content %}
+{% if not saved %}
+<section class="stats">
+<a href="/"><span class="stat-ico">{% icon 'repo' %}</span><div><small>收录项目</small><strong>{{ project_count|num }}</strong></div></a>
+<a href="/reviews/?state=approved"><span class="stat-ico sea">{% icon 'link' %}</span><div><small>已核验入口</small><strong>{{ approved_count|num }}</strong></div></a>
+<a href="/reviews/"><span class="stat-ico amber">{% icon 'clock' %}</span><div><small>待审核入口</small><strong>{{ pending|num }}</strong></div></a>
+<a href="/campaigns/"><span class="stat-ico blue">{% icon 'users' %}</span><div><small>可联系贡献者</small><strong>{{ match_count|num }}</strong></div></a>
+</section>{% endif %}
+<section class="panel">
+<div class="tabline"><div class="tabs">
+<a class="{% if request.GET.sort != 'growth' %}on{% endif %}" href="{% querystring sort=None page=None %}">{% icon 'star' %}热门榜</a>
+<a class="{% if request.GET.sort == 'growth' %}on{% endif %}" href="{% querystring sort='growth' page=None %}">{% icon 'rise' %}7 天增长榜</a>
+</div><small>{% if demo %}含示例数据 · {% endif %}{% if latest %}更新于 {{ latest|date:"m-d H:i" }} UTC{% endif %}</small></div>
+<form class="filters" method="get">
+{% if saved %}<input type="hidden" name="saved" value="1">{% endif %}
+{% if request.GET.sort == 'growth' %}<input type="hidden" name="sort" value="growth">{% endif %}
+<label class="search">{% icon 'search' %}<input aria-label="搜索项目" type="search" maxlength="120" name="q" value="{{ request.GET.q }}" placeholder="搜索项目名称、简介或主题"></label>
+<select name="language" aria-label="编程语言" data-auto><option value="">全部语言</option>{% for x in languages %}<option {% if request.GET.language == x %}selected{% endif %}>{{ x }}</option>{% endfor %}</select>
+<select name="platform" aria-label="社区渠道" data-auto><option value="">全部渠道</option>{% for key,x in available.items %}<option value="{{ key }}" {% if request.GET.platform == key %}selected{% endif %}>{{ x }}</option>{% endfor %}</select>
+<button type="button" data-open="more-filters">{% icon 'filter' %}筛选{% if request.GET.min_stars or request.GET.days %} ·{% endif %}</button>
+<button class="primary submit-search">搜索</button>
+{% if request.GET.q or request.GET.language or request.GET.platform or request.GET.min_stars or request.GET.days %}<a href="/{% if saved %}?saved=1{% endif %}">重置</a>{% endif %}
+<dialog id="more-filters"><div class="dialog-content"><div class="between"><h2>项目筛选</h2><button type="button" class="bare" data-close>{% icon 'x' %}</button></div>
+<div class="stack"><label>最低 Stars<input name="min_stars" type="number" min="0" max="999999999" placeholder="不限" value="{{ request.GET.min_stars }}"></label>
+<label>最近推送（天）<input name="days" type="number" min="1" max="3650" placeholder="不限" value="{{ request.GET.days }}"></label>
+<button class="primary">应用筛选</button></div></div></dialog></form>
+{% if rows %}
+<div class="table-wrap"><table class="catalog"><thead><tr><th>项目名称</th><th>编程语言</th><th class="numeric">Stars {% if request.GET.sort != 'growth' %}↓{% endif %}</th><th class="numeric">7 天净增 {% if request.GET.sort == 'growth' %}↓{% endif %}</th><th>社区入口</th><th>最近推送</th><th>收藏</th></tr></thead>
+<tbody>{% for p in rows %}
+<tr><td><a class="repo" href="{% url 'project' p.id %}">
+<span class="repo-ico c{{ p.full_name|color }}">{{ p.full_name|repo_label }}</span>
+<div><b>{{ p.full_name }}</b>{% if demo and not p.sample %}<em>已同步</em>{% endif %}<small>{{ p.description|default:"暂无简介" }}</small></div></a></td>
+<td><span class="lang"><i style="background:{{ p.language|lang_color }}"></i>{{ p.language|default:"未知" }}</span></td>
+<td class="numeric"><b>{{ p.stars|num }}</b></td>
+<td class="numeric">{% if p.growth is None %}<span class="muted" title="缺少今日或 7 天前的快照">—</span>{% else %}<span class="{% if p.growth >= 0 %}up{% else %}down{% endif %}">{% if p.growth > 0 %}+{% endif %}{{ p.growth|num }}</span>{% endif %}</td>
+<td><a class="tags" href="{% url 'project' p.id %}#links">{% for link in p.verified|slice:":2" %}<span class="tag tag-{{ link.platform }}">{{ link.label }}</span>{% empty %}{% if p.waiting %}<span class="tag pending">待审核</span>{% else %}<span class="muted">—</span>{% endif %}{% endfor %}{% if p.verified|length > 2 %}<small>+{{ p.verified|length|add:"-2" }}</small>{% endif %}</a></td>
+<td class="muted">{{ p.pushed_at|date:"m-d H:i"|default:"—" }}</td>
+<td>{% include 'directory/bookmark.html' %}</td></tr>{% endfor %}</tbody></table></div>
+{% include 'directory/pager.html' %}
+{% else %}<div class="empty">{% if request.GET.sort == 'growth' %}当前没有可比较的快照。增长榜需要同一项目今天和 7 天前的采样。{% elif saved %}暂无匹配的收藏。可在项目列表点击收藏图标。{% elif project_count %}没有符合条件的项目。<a href="/">清除筛选</a>{% else %}还没有项目。点击「同步项目」，添加仓库或按主题发现。{% endif %}</div>{% endif %}
+</section>{% endblock %}

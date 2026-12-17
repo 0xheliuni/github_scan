@@ -1,0 +1,10 @@
+{% extends 'directory/base.html' %}{% load ui %}
+{% block subtitle %}核对项目归属和渠道用途，30 天后重新复核。核验通过不代表获准发布活动。{% endblock %}
+{% block content %}<section class="panel">
+<div class="tabline"><div class="tabs">
+<a class="{% if state == 'pending' %}on{% endif %}" href="?state=pending">待审核 · {{ pending }}</a>
+<a class="{% if state == 'approved' %}on{% endif %}" href="?state=approved">已核验 · {{ approved_count }}</a>
+<a class="{% if state == 'rejected' %}on{% endif %}" href="?state=rejected">已驳回</a>
+</div><form class="inline"><input type="hidden" name="state" value="{{ state }}"><input type="search" name="q" placeholder="搜索仓库或平台" aria-label="搜索仓库或平台" value="{{ request.GET.q }}"><button aria-label="搜索">{% icon 'search' %}</button></form></div>
+<div class="inset">{% for link in rows %}{% include 'directory/link.html' %}{% empty %}<div class="empty">暂无匹配的社区入口。</div>{% endfor %}</div>
+{% include 'directory/pager.html' %}</section>{% endblock %}

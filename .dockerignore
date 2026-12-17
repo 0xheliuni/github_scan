@@ -1,0 +1,13 @@
+*
+!requirements.txt
+!manage.py
+!config/
+!directory/
+!signups/
+**/__pycache__/
+**/*.py[cod]
+**/*.sqlite3*
+**/.env*
+**/*.log
+**/*.pem
+**/*.key

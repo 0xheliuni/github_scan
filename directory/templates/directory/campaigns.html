@@ -1,0 +1,15 @@
+{% extends 'directory/base.html' %}{% load ui %}
+{% block subtitle %}发布英文报名页，跟进已核验贡献并主动选择联系渠道的参与者。{% endblock %}
+{% block actions %}<button class="primary" data-open="new-campaign">{% icon 'plus' %}新建活动</button>{% endblock %}
+{% block content %}
+{% for c in campaigns %}<section class="panel padded">
+<div class="between"><div class="tags"><h2><a href="{% url 'campaign' c.pk %}">{{ c.title }}</a></h2><span class="tag {% if c.is_open %}approved{% endif %}">{% if c.is_open %}进行中{% else %}已结束{% endif %}</span></div><small>截止 {{ c.ends_at|date:'Y-m-d' }}</small></div>
+<p>{{ c.purpose }}</p><div class="between wrap-gap">
+<span>{{ c.projects.count }} 个项目　·　{{ c.match_count }} 位可联系贡献者</span><div class="actions"><a class="btn" href="{{ c.get_absolute_url }}" target="_blank">英文报名页 {% icon 'external' %}</a><a href="{% url 'campaign' c.id %}" class="btn primary">查看报名 {% icon 'arrow' %}</a></div></div></section>{% empty %}<div class="panel empty">还没有活动。先同步项目，再创建英文报名页。</div>{% endfor %}
+<dialog id="new-campaign"><div class="dialog-content"><div class="between"><h2>创建报名页</h2><button class="bare" data-close>{% icon 'x' %}</button></div>
+<form method="post" class="stack">{% csrf_token %}
+<label>活动名称<input name="title" required maxlength="180" placeholder="Developer interviews"></label>
+<label>活动方、用途与时间投入（展示给参与者）<textarea rows="4" name="purpose" maxlength="1400" required placeholder="Tell contributors about your team, the event and where to send their social verification reference."></textarea></label><small>如支持社交账号验证，请在说明中列出接收验证标识的团队官方入口。</small>
+<label>有效天数<input type="number" name="days" value="30" min="1" max="90" required></label>
+<div>关联项目{% if demo %}（演示报名仅限示例项目）{% endif %}<div class="checklist">{% for p in projects %}<label class="choice"><input type="checkbox" name="projects" value="{{ p.id }}">{{ p.full_name }} {% if p.sample %}· 示例{% endif %}</label>{% empty %}<a href="/">请先添加项目</a>{% endfor %}</div></div>
+<button class="primary" {% if not projects %}disabled{% endif %}>创建活动</button></form></div></dialog>{% endblock %}

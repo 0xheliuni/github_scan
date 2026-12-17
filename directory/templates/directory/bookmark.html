@@ -1,0 +1,4 @@
+{% load ui %}<form method="post" action="{% url 'bookmark' p.id %}{% querystring %}">{% csrf_token %}
+{% if detail %}<input type="hidden" name="detail" value="1">{% endif %}
+<button class="{% if not detail %}bare {% endif %}{% if p.saved %}marked{% endif %}" name="save" value="{% if p.saved %}0{% else %}1{% endif %}" title="{% if p.saved %}取消收藏{% else %}收藏项目{% endif %}">{% icon 'book' %}{% if detail %}{% if p.saved %}已收藏{% else %}收藏项目{% endif %}{% endif %}</button>
+</form>

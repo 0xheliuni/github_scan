@@ -1,0 +1,104 @@
+x-db-env: &db-env
+  POSTGRES_DB: ${POSTGRES_DB:-repoatlas}
+  POSTGRES_USER: ${POSTGRES_USER:-repoatlas}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+
+x-app-env: &app-env
+  <<: *db-env
+  POSTGRES_HOST: db
+  POSTGRES_PORT: "5432"
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
+  DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+  DJANGO_DEBUG: "0"
+  DEMO_MODE: "0"
+
+x-app: &app
+  build: .
+  init: true
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  cap_drop: [ALL]
+
+x-worker: &worker
+  <<: *app
+  environment:
+    <<: *app-env
+    GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+  depends_on:
+    web:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment: *db-env
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 4s
+      retries: 15
+
+  web:
+    <<: *app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      EMAIL_HOST: ${EMAIL_HOST:-}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-noreply@localhost}
+    ports:
+      - "127.0.0.1:8076:8076"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import http.client, os
+          c = http.client.HTTPConnection('127.0.0.1', 8076, timeout=4)
+          host = os.environ['DJANGO_ALLOWED_HOSTS'].split(',')[0].strip()
+          c.request('GET', '/', headers={'Host': host})
+          raise SystemExit(0 if c.getresponse().status in (200, 302) else 1)
+      interval: 15s
+      start_period: 40s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    <<: *worker
+    command: ["python", "manage.py", "run_sync_worker"]
+
+  refresh:
+    <<: *worker
+    profiles: [schedule]
+    command:
+      - python
+      - -c
+      - |
+        import subprocess, sys, time
+        from datetime import UTC, datetime, timedelta
+        while True:
+            now = datetime.now(UTC)
+            due = now.replace(hour=3, minute=0, second=0, microsecond=0)
+            if due <= now:
+                due += timedelta(days=1)
+            print("Next project refresh:", due.isoformat())
+            time.sleep((due - now).total_seconds())
+            args = [sys.executable, "manage.py", "sync_projects", "--refresh"]
+            if due.weekday() == 0:
+                args.append("--readmes")
+            if subprocess.call(args):
+                print("Project refresh failed; inspect logs.", file=sys.stderr)
+
+volumes:
+  postgres_data:

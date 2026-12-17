@@ -1,0 +1,14 @@
+.venv/
+.env
+.env.*
+!.env.example
+.local-key
+.mail/
+__pycache__/
+*.pyc
+*.sqlite3*
+staticfiles/
+*.log
+.pytest_cache/
+.dev/
+.ruff_cache/

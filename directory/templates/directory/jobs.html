@@ -1,0 +1,11 @@
+{% extends 'directory/base.html' %}{% load ui %}
+{% block subtitle %}从 GitHub 同步公开项目信息、每日 Star 快照和 README 社区入口。{% endblock %}
+{% block actions %}<button class="primary" data-open="new-sync">{% icon 'plus' %}新建同步任务</button>{% endblock %}
+{% block content %}
+{% if busy %}<div class="notice" data-busy>{{ busy }} 项任务排队或同步中 · 每 4 秒更新一次。如果长时间排队，请确认同步进程正在运行。</div>{% endif %}
+<section class="panel padded"><div class="between"><h2>最近任务</h2><a href="/">查看项目库 {% icon 'arrow' %}</a></div>
+{% for job in jobs %}<article class="link-row"><div class="link-info"><div class="tags"><b>#{{ job.id }}　{{ job.get_mode_display }}　{{ job.query }}</b><span class="tag {{ job.status }}">{{ job.get_status_display }}</span></div>
+<p>{{ job.result|default:"等待同步结果" }}</p></div><small>{{ job.created_at|date:'Y-m-d H:i:s' }} UTC</small></article>
+{% empty %}<div class="empty">{% icon 'sync' %}<h3>还没有同步任务</h3>添加一个公开仓库或按主题发现热门项目。</div>{% endfor %}</section>
+<section class="panel padded"><h2>同步范围</h2><div class="steps"><div><b>指定仓库</b><p>添加或刷新一个公开、未归档、非 Fork 的仓库，支持仓库全名或 GitHub 地址。</p></div><div><b>按主题发现</b><p>输入 developer-tools 等主题，指定 Star 下限和项目数量。首次建议从 5 个项目开始。</p></div><div><b>刷新现有项目</b><p>同一天重复采样更新当日快照。缺少基线时保留空值，不会把总 Stars 计入涨幅。</p></div></div></section>
+{% endblock %}

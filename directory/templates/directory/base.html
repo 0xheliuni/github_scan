@@ -1,0 +1,45 @@
+{% load static ui %}<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ title }} · RepoAtlas</title>
+<link rel="stylesheet" href="{% static 'atlas.css' %}"><script defer src="{% static 'atlas.js' %}"></script></head>
+<body><button aria-label="收起菜单" id="overlay"></button>
+<aside>
+<a class="brand" href="/"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#5952dc"/><path d="M6 12 16 6 26 12 16 18Z" fill="#fff"/><path d="M6 17 16 23 26 17M6 21 16 27 26 21" fill="none" stroke="#dddafe" stroke-width="2" stroke-linejoin="round"/></svg>RepoAtlas</a>
+<nav>
+<h4>项目库</h4>
+<a href="/" {% if section == 'projects' %}aria-current="page"{% endif %}>{% icon 'discover' %}项目发现</a>
+<a href="/?saved=1" {% if section == 'saved' %}aria-current="page"{% endif %}>{% icon 'book' %}我的收藏</a>
+<h4>社区运营</h4>
+<a href="{% url 'reviews' %}" {% if section == 'reviews' %}aria-current="page"{% endif %}>{% icon 'link' %}入口审核{% if pending %}<span class="count">{{ pending }}</span>{% endif %}</a>
+<a href="{% url 'campaigns' %}" {% if section == 'campaigns' %}aria-current="page"{% endif %}>{% icon 'users' %}合作活动</a>
+<h4>数据管理</h4>
+<a href="{% url 'jobs' %}" {% if section == 'jobs' %}aria-current="page"{% endif %}>{% icon 'sync' %}同步任务{% if busy %}<span class="count">{{ busy }}</span>{% endif %}</a>
+</nav>
+<div class="operator"><span class="avatar">{{ request.operator.username|first|upper }}</span>
+<div><b>{% if demo %}本地演示{% else %}{{ request.operator.username }}{% endif %}</b><small>运营工作区</small></div>
+{% if not demo %}<form action="{% url 'admin:logout' %}" method="post">{% csrf_token %}<button class="bare" title="退出登录">{% icon 'logout' %}</button></form>{% endif %}
+</div></aside>
+<div class="workspace"><header>
+<button class="bare" id="menu" aria-label="展开菜单">{% icon 'menu' %}</button>
+<a class="crumb" href="/">{% icon 'box' %}<span>工作台</span></a>{% icon 'chev' %}<span class="here">{{ title }}</span>
+{% if demo %}<span class="env"><i></i>演示环境</span>{% else %}<span class="env live"><i></i>正式工作区</span>{% endif %}
+</header>
+<main>
+{% for message in messages %}<div class="notice {{ message.tags }}" role="status">{{ message }}</div>{% endfor %}
+<div class="intro"><div><h1>{{ title }}</h1><p>{% block subtitle %}{% endblock %}</p></div>
+<div class="actions">{% block actions %}{% endblock %}</div></div>
+{% block content %}{% endblock %}
+</main></div>
+<dialog id="new-sync"><div class="dialog-content">
+<div class="between"><h2>同步 GitHub 项目</h2><button class="bare" data-close aria-label="关闭">{% icon 'x' %}</button></div>
+<form method="post" class="stack sync-form" action="{% url 'jobs' %}">{% csrf_token %}
+<label>同步方式<select name="mode"><option value="repo">指定公开仓库</option><option value="topic">按主题发现热门项目</option><option value="refresh">刷新全部已同步项目</option></select></label>
+<label><span class="query-name">公开仓库</span><input required maxlength="220" type="text" name="query" placeholder="例如 django/django"></label>
+<div class="more" hidden><label>同步数量（1–100）<input name="limit" type="number" min="1" max="100" value="5"></label><label>最低 Stars<input name="min_stars" type="number" min="0" max="10000000" value="1000"></label>
+<small>仅包含最近 90 天内有推送的公开项目。</small></div>
+<p class="refresh-tip" hidden>更新仓库指标与 README，不刷新示例数据。</p>
+<div class="note">{% icon 'info' %}<span>将访问 GitHub 公开仓库 API，保存项目快照并提取待审核的社区入口。{% if demo %}数据保存在本地演示库。{% endif %}</span></div>
+<button class="primary">{% icon 'sync' %}开始同步</button></form>
+</div></dialog>
+</body></html>

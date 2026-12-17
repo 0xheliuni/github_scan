@@ -1,0 +1,146 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ campaign.title }} · Contributor portal</title>
+  <link rel="stylesheet" href="{% static 'signups/join.css' %}">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <b><svg width="28" height="28" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><circle cx="6" cy="5" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="19" r="3"/><path d="M6 8v8M18 9c0 6-12 1-12 7"/></svg> Contributor portal</b>
+    {% if member %}<form method="post">{% csrf_token %}<button class="link" name="action" value="logout">Sign out</button></form>{% endif %}
+  </header>
+  {% if demo %}<p class="note">Local demo · Use sample information only. No messages leave this app.</p>{% endif %}
+  {% for message in messages %}<p class="note {{ message.tags }}" role="status">{{ message }}</p>{% endfor %}
+  <main>
+    <aside>
+      <div class="label">INVITATION · {{ campaign.owner.get_full_name|default:campaign.owner.username }}</div>
+      <h1>{{ campaign.title }}</h1>
+      <p>{{ campaign.purpose }}</p>
+      <p><strong>Closes</strong><br>{{ campaign.ends_at|date:"M j, Y · H:i" }} UTC</p>
+      <p class="muted">Your GitHub identity and a public pull request are used to verify your contribution. Joining is optional. Your contact consent ends after 90 days or when this campaign closes, whichever is earlier.</p>
+    </aside>
+    <section>
+      {% if not member %}
+        <h2>Join the conversation</h2>
+        <p>Sign in to register or manage your participation and check your private inbox.</p>
+        {% if not campaign.is_open %}<p class="note">Registration is closed.</p>{% endif %}
+        <form method="post">{% csrf_token %}
+          {% if demo %}<button name="action" value="demo">Use demo contributor</button>
+          {% elif oauth %}<button name="action" value="login">Sign in with GitHub</button>
+          {% else %}<p class="note">GitHub sign-in has not yet been configured by the organizer.</p>{% endif %}
+        </form>
+      {% elif member.do_not_contact %}
+        <h2>Contact stopped</h2><p>All campaigns are blocked for this account.</p>
+      {% elif form %}
+        <h2>Your contribution</h2>
+        <form id="signup" method="post">{% csrf_token %}
+          {{ form.non_field_errors }}
+          <label>Project {{ form.project }}</label>{{ form.project.errors }}
+          <label>Merged pull request {{ form.proof_url }}</label>{{ form.proof_url.errors }}
+          <div class="row">
+            <div><label>Region code (optional) {{ form.region }}</label>{{ form.region.errors }}</div>
+            <div><label>Language {{ form.language }}</label>{{ form.language.errors }}</div>
+          </div>
+          <h2>Contact preference</h2>
+          <label>Preferred channel {{ form.channel }}</label>{{ form.channel.errors }}
+          <p id="inbox" class="muted">Come back to this page for your invitation. Your address stays private.</p>
+          <div id="contact">
+            <label>Contact details {{ form.contact }}</label>{{ form.contact.errors }}
+            <p id="mail" class="muted">You'll verify your email before receiving invitations. Your address stays hidden from the organizer.</p>
+            <div id="social">
+              <p class="muted">Enter your exact username or public profile URL. To verify it, you'll need to send a signup reference from that account to the organizer. If you do not know their official contact, choose the private inbox.</p>
+              <button name="action" value="preview" formnovalidate class="link">Preview my GitHub social links</button>
+              {% if preview != None %}
+                {% for url in preview %}<button class="pick" type="button" data-contact="{{ url }}">{{ url }}</button>{% empty %}<p>No social links found.</p>{% endfor %}
+              {% endif %}
+              <label class="check">{{ form.share }} Share this selected profile with the organizer for this campaign only after verification. They may retain it after viewing.</label>{{ form.share.errors }}
+            </div>
+          </div>
+          <label class="check">{{ form.proof_consent }} I agree to verification of my submitted contribution.</label>{{ form.proof_consent.errors }}
+          <label class="check">{{ form.contact_consent }} I agree to an invitation for this campaign via my selected channel.</label>{{ form.contact_consent.errors }}
+          <button name="action" value="register">{% if registration %}Confirm new preferences{% else %}Register{% endif %}</button>
+          {% if registration %}<a href="{{ campaign.get_absolute_url }}">Cancel</a>{% endif %}
+        </form>
+      {% elif registration %}
+        {% if registration.revoked_at %}
+          <h2>Participation withdrawn</h2>
+        {% elif registration.expires_at <= now or not campaign.is_open %}
+          <h2>This registration has expired.</h2>
+        {% elif registration.channel == 'email' and not registration.confirmed_at %}
+          <h2>Verify your email</h2>
+          <form method="post">{% csrf_token %}<button name="action" value="send_code">Send verification code</button></form>
+          <form method="post">{% csrf_token %}<label>8-digit code<input name="code" inputmode="numeric" pattern="[0-9]{8}" required autocomplete="one-time-code"></label><button name="action" value="confirm_code">Confirm email</button></form>
+        {% elif reference %}
+          <h2>Verify your {{ registration.get_channel_display }} account</h2>
+          <p class="note">Signup reference <strong class="reference">{{ reference }}</strong></p>
+          {% if demo %}
+            <p>Copy this reference into the <a href="{% url 'campaign' campaign.pk %}" target="_blank" rel="noopener noreferrer">operator view</a> for signup #{{ registration.pk }}. Enter the same demo username or URL there to simulate the sender. Do not send a real message.</p>
+          {% else %}
+            <p>From your submitted {{ registration.get_channel_display }} account, privately send this reference and signup number #{{ registration.pk }} to the organizer's official account listed in the original invitation.</p>
+          {% endif %}
+          <p class="muted">For this signup only. Never send passwords, login codes or third-party verification codes. This reference expires {{ registration.social_expires_at|date:"M j, Y · H:i" }} UTC. Editing your registration replaces it.</p>
+        {% elif registration.is_social and not registration.confirmed_at %}
+          <h2>Verification is unavailable</h2>
+          <p>Your profile stays private. Edit your registration to get a fresh reference or choose the private inbox.</p>
+        {% elif registration.eligible %}
+          <h2>Registration confirmed</h2>
+          <p class="note">{{ registration.project }} · {{ registration.get_channel_display }}</p>
+          <h2>Private inbox</h2>
+          {% if registration.invitation %}
+            <blockquote>{{ registration.invitation.message|linebreaksbr }}</blockquote>
+            {% if registration.invitation.replied_at %}<strong>Your reply</strong><p>{{ registration.invitation.reply|linebreaksbr }}</p>
+            {% else %}<form method="post">{% csrf_token %}<label>Your reply<textarea name="reply" required maxlength="2000" rows="4"></textarea></label><button name="action" value="reply">Send reply</button></form>{% endif %}
+          {% elif registration.is_social %}<p>Your social account is verified. You'll see a notice here when the organizer views it.</p>
+          {% else %}<p>No invitations yet. Return to this page to check for updates.</p>{% endif %}
+        {% else %}
+          <h2>Verification pending</h2>
+          <p>Your contact details are hidden. Choose the private inbox to participate now.</p>
+        {% endif %}
+        {% if can_edit %}<a href="?edit=1">{% if registration.revoked_at %}Register again{% else %}Edit registration{% endif %}</a>{% endif %}
+        {% if not registration.revoked_at %}<form method="post">{% csrf_token %}<button class="link danger" name="action" value="withdraw">Withdraw from this campaign</button></form>{% endif %}
+      {% else %}
+        <h2>Registration closed</h2>
+      {% endif %}
+      {% if member %}
+        <details><summary>Account & privacy</summary>
+          <p>Stop contact to withdraw from every campaign. Deleting your account permanently removes your signups and replies. Messages already delivered may remain with their recipients.</p>
+          <form method="post">{% csrf_token %}
+            {% if not member.do_not_contact %}<button class="link danger" name="action" value="stop">Stop all contact</button><br>{% endif %}
+            <button class="link danger" name="action" value="delete">Delete my account</button>
+          </form>
+        </details>
+      {% endif %}
+    </section>
+  </main>
+</div>
+<script>
+  const choice = document.getElementById("id_channel");
+  if (choice) {
+    const render = () => {
+      const inbox = choice.value === "inbox", email = choice.value === "email";
+      document.getElementById("inbox").hidden = !inbox;
+      document.getElementById("contact").hidden = inbox;
+      document.getElementById("mail").hidden = !email;
+      document.getElementById("social").hidden = inbox || email;
+    };
+    choice.onchange = render;
+    document.querySelectorAll("[data-contact]").forEach(item => {
+      item.onclick = () => {document.getElementById("id_contact").value = item.dataset.contact};
+    });
+    {% if demo %}
+    document.getElementById("id_project").onchange = event => {
+      const selected = event.target.selectedOptions[0];
+      document.getElementById("id_proof_url").value = selected.value ? "https://github.com/" + selected.text + "/pull/1" : "";
+    };
+    {% endif %}
+    render();
+  }
+  document.querySelectorAll("button.danger").forEach(item => {
+    item.onclick = () => window.confirm(item.textContent + "?");
+  });
+</script>
+</body>
+</html>
