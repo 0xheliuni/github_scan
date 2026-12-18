@@ -22,9 +22,17 @@ x-app: &app
 
 x-worker: &worker
   <<: *app
+  build:
+    context: .
+    target: runtime
   environment:
     <<: *app-env
     GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    EMAIL_HOST: ${EMAIL_HOST:-}
+    EMAIL_PORT: ${EMAIL_PORT:-587}
+    EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+    EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+    DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-noreply@localhost}
   depends_on:
     web:
       condition: service_healthy
@@ -49,6 +57,8 @@ services:
         condition: service_healthy
     environment:
       <<: *app-env
+      GITHUB_PUBLIC_TOKEN: ${GITHUB_PUBLIC_TOKEN:-}
+      TRUST_HTTPS_PROXY: ${TRUST_HTTPS_PROXY:-0}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       EMAIL_HOST: ${EMAIL_HOST:-}

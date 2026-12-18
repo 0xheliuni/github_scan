@@ -14,7 +14,7 @@ flowchart LR
   S --> P[("项目、快照、候选入口")]
   P --> R["人工核验来源与用途"]
   R --> D["官方社区目录"]
-  D --> B["人工查看 GitHub 贡献者、主页及关联项目原文"]
+  D --> B["按需浏览 GitHub 贡献者、主页与关联项目"]
   B -->|仅提交对应项目的官方入口| R
   D --> C["活动页：由获准的社区发布"]
   C --> U["本人登录、报名、提交贡献证明"]
@@ -78,7 +78,7 @@ ORDER BY net_stars_7d DESC NULLS LAST, d.stars DESC NULLS LAST, p.id;
 
 **三条路径分开执行：**
 
-1. **查看原文。** 项目页根据已核验的公开仓库路径生成 [Contributors](https://docs.github.com/en/repositories/viewing-activity-and-data-for-your-repository/viewing-a-projects-contributors) 外链。运营在 GitHub 点选账号，查看[公开资料及社交链接](https://docs.github.com/en/account-and-profile/reference/profile-reference#visibility-of-profile-information)、个人 README、本人明确指向的站点及关联仓库。外链使用普通跳转；系统不保存个人浏览路径，不调度从某人继续遍历其他贡献者的任务。
+1. **查看原文。** 项目页按 GitHub 公开仓库 ID 核对后，分页查看个人账号。默认只查看名单和短缓存状态；按有无公开联系方式筛选时串行检查本页匹配账号（每批最多 10 人）。仅在点选或检查的账号属于本页且不在勿联系名单时，按需查询[公开资料及社交链接](https://docs.github.com/en/account-and-profile/reference/profile-reference#visibility-of-profile-information)、个人 README、公开仓库与已合并 PR。站内只在进程内短暂缓存展示字段（10 分钟），不保存原始响应、邮箱或个人档案。详情按两类项目轮流检查，每批每类最多再读 3 个仓库 README，遵守预留额度。项目署名或明确第一人称联系说明中的个人链接只在贡献者详情显示来源，不混入项目候选入口，不改变审核状态。外链使用普通跳转；系统不保存个人浏览路径，不调度从某人继续遍历其他贡献者的任务。
 2. **收录项目渠道。** 运营选定目标仓库，在项目详情中提交该仓库 README、CONTRIBUTING 或官网明确标注的项目公共入口。若该链接来自另一个项目，审核上下文切换到该项目，保留原始出处，不绑定发起浏览时的贡献者。团队邮箱、社区邀请、合作表单分别标注。个人咨询页、私人预约及未声明用途的社交资料留在原站。
 3. **本人导入。** 已登录的报名人主动点击「从我的 GitHub 选择」后，服务端以当前用户身份调用 [GET /user/social_accounts](https://docs.github.com/en/rest/users/social-accounts#list-social-accounts-for-the-authenticated-user)。只向本人预览服务商和链接，不接受他人的用户名参数。未选中项在退出时丢弃；选中项按报名渠道确认流程处理。接口为空或临时失败时仍可手填。仅登录或预览不生成联系许可。
 

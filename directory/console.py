@@ -8,20 +8,24 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.views import redirect_to_login
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import BigIntegerField, Exists, F, Max, OuterRef, Q, Subquery
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST, require_safe
 
 from signups import services
-from signups.models import Campaign, Registration
+from signups.models import Campaign, Member, Registration
 
+from .contributors import Explorer
+from .discovery import CONTACT_STATES, Discovery, roster_status
 from .forms import CampaignForm, LinkForm, SyncForm
 from .models import (
     KINDS,
@@ -33,7 +37,9 @@ from .models import (
     ReviewLog,
     Snapshot,
     SyncJob,
+    Workspace,
 )
+from .sync import SyncError
 
 
 def operator(view):
@@ -71,6 +77,7 @@ def page(request, name, title, section=None, **context):
         f"directory/{name}.html",
         {
             "demo": settings.DEMO_MODE,
+            "show_translation": Workspace.current().translate,
             "title": title,
             "section": section or name,
             "pending": active_links.filter(to_review()).count(),
@@ -120,7 +127,9 @@ def filtered_projects(request):
                 qs = qs.filter(stars__gte=int(value))
             elif int(value) <= 3650:
                 qs = qs.filter(pushed_at__gte=timezone.now() - timedelta(days=int(value)))
-    if params.get("sort") == "growth":
+    if params.get("sort") == "new":
+        qs = qs.filter(discovered_at__date=today).order_by("-discovered_at", "pk")
+    elif params.get("sort") == "growth":
         qs = qs.filter(growth__isnull=False).order_by("-growth", "-stars", "id")
     else:
         qs = qs.order_by("-stars", F("pushed_at").desc(nulls_last=True), "id")
@@ -268,6 +277,148 @@ def project(request, pk):
     )
 
 
+def _page_index(request, key, maximum=10000):
+    value = request.GET.get(key, "1")
+    if not (value.isascii() and value.isdecimal() and len(value) <= 5 and 1 <= int(value) <= maximum):
+        raise Http404
+    return int(value)
+
+
+def _roster(client, project, index):
+    people, more = client.people(project.pk, project.full_name, index)
+    blocked = set(
+        Member.objects.filter(
+            github_id__in=[item["id"] for item in people], do_not_contact=True
+        ).values_list("github_id", flat=True)
+    )
+    return [item for item in people if item["id"] not in blocked], more
+
+
+def _person(people, uid):
+    for position, item in enumerate(people):
+        if item["id"] == uid:
+            return position, item
+    raise Http404("此页未找到该贡献者，请返回贡献者列表。")
+
+
+@operator
+@require_POST
+def check_contributor(request, pk, uid):
+    """A single roster status, or one bounded step within a verified work list."""
+    project = get_object_or_404(Project, pk=pk, active=True, sample=False)
+    index = _page_index(request, "page")
+    scope = request.POST.get("scope", "profile")
+    if scope not in ("profile", "owned", "merged"):
+        raise Http404
+    merged = scope == "merged"
+    repo_page = _page_index(request, "repo_page", 50 if merged else 10000)
+    with Explorer() as client:
+        client.reserve = Workspace.current().reserve
+        try:
+            people, _ = _roster(client, project, index)
+        except SyncError as exc:
+            return JsonResponse({"error": str(exc), "paused": True})
+        _, person = _person(people, uid)
+        info = Discovery(client, person)
+        data = {}
+        if scope != "profile" and info.profile and not info.paused and info.restriction != "all":
+            exclude = project.full_name if merged and request.GET.get("others") == "1" else ""
+            repos, more, checked = info.repositories(
+                merged, repo_page, exclude, advance=True, automatic=request.POST.get("auto") == "1"
+            )
+            data.update(
+                checked=checked,
+                total=len(repos),
+                more=more,
+                html=render_to_string("directory/project_socials.html", {"extras": info.extras}),
+            )
+        return JsonResponse(
+            {
+                **data,
+                "state": info.status,
+                "badge": CONTACT_STATES[info.status],
+                "error": "；".join(info.errors),
+                "paused": info.paused,
+                "quota": cache.get("atlas:core-quota", ""),
+            }
+        )
+
+
+@operator
+@require_safe
+def contributors(request, pk, uid=None):
+    p = get_object_or_404(Project, pk=pk, active=True, sample=False)
+    index = _page_index(request, "page")
+    selected = request.GET.get("contact", "")
+    context = {"p": p, "index": index, "selected": selected if selected in CONTACT_STATES else ""}
+    with Explorer() as client:
+        try:
+            people, more = _roster(client, p, index)
+        except SyncError as exc:
+            return page(request, "contributors", "项目贡献者", "projects", error=str(exc), **context)
+        if uid is None:
+            return page(
+                request,
+                "contributors",
+                "项目贡献者",
+                "projects",
+                people=list(roster_status(people)),
+                states=CONTACT_STATES,
+                more=more,
+                quota=cache.get("atlas:core-quota"),
+                **context,
+            )
+        # Only user IDs in this project's actual contributor page can be checked.
+        position, person = _person(people, uid)
+        context["authorized"] = (
+            Registration.objects.eligible()
+            .filter(member__github_id=uid, campaign__owner=request.operator, project=p)
+            .select_related("campaign", "invitation")
+        )
+        if context["selected"]:
+            people = [
+                item
+                for item in roster_status(people)
+                if item["id"] == uid or item["state"] == context["selected"]
+            ]
+            position, _ = _person(people, uid)
+        context.update(
+            person=person,
+            previous=people[position - 1] if position else None,
+            following=people[position + 1] if position + 1 < len(people) else None,
+        )
+        merged = request.GET.get("tab") == "merged"
+        repo_page = _page_index(request, "repo_page", 50 if merged else 10000)
+        info = Discovery(client, person)
+        if info.profile:
+            exclude = p.full_name if merged and request.GET.get("others") == "1" else ""
+            repos, has_next, _ = info.repositories(
+                merged, repo_page, exclude, inspect=request.GET.get("inspect", "")
+            )
+            context.update(
+                profile=info.profile,
+                readme=info.readme,
+                restriction=info.restriction,
+                repos=repos,
+                repo_page=repo_page,
+                merged=merged,
+                others=bool(exclude),
+                has_next=has_next,
+                contacts=info.links,
+                extras=info.extras,
+                paused=info.paused,
+            )
+    return page(
+        request,
+        "contributor",
+        "@" + person["login"],
+        "projects",
+        errors=info.errors,
+        quota=cache.get("atlas:core-quota"),
+        **context,
+    )
+
+
 @operator
 @require_POST
 def bookmark(request, pk):
@@ -290,12 +441,23 @@ def add_link(request, pk):
     if form.is_valid():
         data = form.cleaned_data
         del data["project_channel"]
+        if data.get("team_email"):
+            source = (urlsplit(data["source_url"]).hostname or "").lower().removeprefix("www.")
+            homepage = (urlsplit(p.homepage).hostname or "").lower().removeprefix("www.")
+            if not homepage or (source != homepage and not source.endswith("." + homepage)):
+                messages.error(request, "请使用该项目已登记官网的合作说明页作为来源。")
+                return redirect("project", pk)
         _, created = CommunityLink.objects.get_or_create(
             project=p, url=data.pop("url"), defaults={**data, "source_kind": "manual"}
         )
         messages.info(request, "已加入审核队列。" if created else "该项目已经收录此入口。")
     else:
-        messages.error(request, "请确认入口及来源都是有效的 HTTPS 项目页面，并注明用途。")
+        messages.error(
+            request,
+            form.non_field_errors()[0]
+            if form.non_field_errors()
+            else "请确认入口和来源有效，并注明用途。",
+        )
     return redirect("project", pk)
 
 
@@ -325,6 +487,8 @@ def review(request, pk):
     decision = request.POST.get("status", "")
     if link.updated_at.isoformat() != request.POST.get("version"):
         messages.error(request, "入口信息有变化，请根据最新来源重新审核。")
+    elif link.missing and decision == "approved":
+        messages.error(request, "来源已移除，需先重新核实有效出处。")
     elif decision not in ("approved", "rejected") or not (1 <= len(purpose) <= 160):
         messages.error(request, "请填写用途后选择审核结果。")
     else:
@@ -334,8 +498,15 @@ def review(request, pk):
             request.operator,
             timezone.now(),
         )
+        link.automatic = False
         link.save()
-        ReviewLog.objects.create(link=link, reviewer=request.operator, status=decision, purpose=purpose)
+        ReviewLog.objects.create(
+            link=link,
+            reviewer=request.operator,
+            status=decision,
+            purpose=purpose,
+            source_sha=link.source_sha,
+        )
         messages.success(request, f"{link.label} · {STATES[decision]}")
     if request.POST.get("detail"):
         return redirect("project", link.project_id)
@@ -356,7 +527,9 @@ def jobs(request):
         else:
             messages.error(request, " ".join(msg for msgs in form.errors.values() for msg in msgs))
         return redirect("jobs")
-    return page(request, "jobs", "同步任务", jobs=SyncJob.objects.order_by("-id")[:40])
+    return page(
+        request, "jobs", "同步任务", jobs=SyncJob.objects.select_related("plan").order_by("-id")[:40]
+    )
 
 
 @operator
@@ -396,6 +569,9 @@ def campaign(request, pk):
         if request.POST.get("close") == "1":
             c.active = False
             c.save(update_fields=["active"])
+            from signups.delivery import cancel_pending
+
+            cancel_pending(c.registrations.all(), "活动已结束")
             messages.info(request, "活动已结束，邀请入口已停用。")
         return redirect("campaign", c.pk)
     records = c.registrations.eligible().select_related("project", "invitation").order_by("-pk")
@@ -415,7 +591,7 @@ def campaign(request, pk):
         markets=markets,
         languages=languages,
         channels=channels,
-        confirmations=c.registrations.pending_social().order_by("-pk"),
+        confirmations=c.registrations.pending_social().filter(bot__isnull=True).order_by("-pk"),
         rows=Paginator(records, 15).get_page(request.GET.get("page")),
     )
 
@@ -425,7 +601,21 @@ def campaign(request, pk):
 def send_invite(request, pk):
     row = get_object_or_404(Registration, pk=pk, campaign__owner=request.operator)
     try:
-        services.invite(request.operator, row.pk, request.POST.get("message", ""))
+        from signups.delivery import compose, send_next
+
+        if row.deliveries.filter(purpose="invite", state="draft").exists():
+            messages.info(request, "已有草稿，请核对并确认后再发送。")
+            return redirect("compose", pk)
+        item = compose(
+            request.operator,
+            row.pk,
+            request.POST.get("message", ""),
+            timezone.now(),
+            row.bot,
+            ready=True,
+        )
+        if row.channel == "inbox" or settings.DEMO_MODE:
+            send_next(only=item.pk)
         messages.success(request, "邀请已提交。")
     except ValidationError as exc:
         messages.error(request, exc.messages[0])

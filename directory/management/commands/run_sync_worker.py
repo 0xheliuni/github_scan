@@ -6,19 +6,21 @@ from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 from django.utils import timezone
 
+from directory import planning, quota
 from directory.models import Project, SyncJob
 from directory.sync import SyncError, sync_project, sync_projects
+from signups import delivery
 
 
 def run_next():
-    # Compare and set also works with SQLite, where SELECT FOR UPDATE is a no-op.
-    job = SyncJob.objects.filter(status="queued").order_by("pk").first()
-    if not job or not SyncJob.objects.filter(pk=job.pk, status="queued").update(
-        status="running", started_at=timezone.now()
-    ):
+    job = planning.next_job()
+    if not job:
         return False
     status = "success"
     try:
+        if job.plan_id:
+            planning.run_slice(job)
+            return True
         if job.mode == "repo":
             project = sync_project(job.query)
             result = f"{project.full_name} 同步完成，{project.links.filter(status='pending').count()} 个入口待审核"
@@ -57,10 +59,20 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         SyncJob.objects.filter(
-            status="running", started_at__lt=timezone.now() - timedelta(hours=3)
+            plan__isnull=True, status="running", started_at__lt=timezone.now() - timedelta(hours=3)
         ).update(status="failed", result="任务中断，请重新提交", finished_at=timezone.now())
+        next_tick = next_cleanup = 0
         while True:
             close_old_connections()
+            if time.monotonic() >= next_tick:
+                quota.heartbeat()
+                planning.tick()
+                next_tick = time.monotonic() + 15
+            if time.monotonic() >= next_cleanup:
+                delivery.cleanup()
+                next_cleanup = time.monotonic() + 300
+            if delivery.send_next() and options["once"]:
+                return
             worked = run_next()
             if options["once"]:
                 return

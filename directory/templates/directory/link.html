@@ -1,13 +1,15 @@
 {% load ui %}<article class="link-row">
 <div class="link-info"><div class="tags">
 {% if not detail %}<a href="{% url 'project' link.project_id %}">{{ link.project.full_name }}</a>{% endif %}
-<b>{{ link.label }}</b><span class="tag {{ link.state }}">{{ link.state_label }}</span><small>{{ link.kind_label }} · {% if link.source_kind == "demo" %}示例{% elif link.source_kind == "manual" %}手动补录{% else %}README{% endif %}</small>
-</div><div class="line"><a href="{{ link.url }}" rel="noopener noreferrer" target="_blank">查看入口 {% icon 'external' %}</a><a href="{{ link.source_url }}" rel="noopener noreferrer" target="_blank">核对来源 {% icon 'external' %}</a>
-{% if link.checked_at %}<small>审核于 {{ link.checked_at|date:"Y-m-d" }}</small>{% endif %}</div></div>
+<b>{{ link.label }}</b><span class="tag {{ link.state }}">{{ link.state_label }}</span><small>{{ link.kind_label }} · {% if link.source_kind == "demo" %}示例{% elif link.source_kind == "manual" %}手动补录{% elif link.source_kind == 'github' %}GitHub API{% else %}README{% endif %}</small>
+{% if link.automatic %}<span class="tag approved">自动核验 · v1</span>{% endif %}{% if link.missing %}<span class="tag rejected">来源已移除</span>{% endif %}
+</div><div class="line">{% if link.team_email %}<b>{{ link.team_email }}</b>{% else %}<a href="{{ link.url }}" rel="noopener noreferrer" target="_blank">查看入口 {% icon 'external' %}</a>{% endif %}<a href="{{ link.source_url }}" rel="noopener noreferrer" target="_blank">核对来源 {% icon 'external' %}</a>
+{% if link.checked_at %}<small>审核于 {{ link.checked_at|date:"Y-m-d" }}</small>{% endif %}</div>
+{% if link.evidence_at %}<div class="preferences wrap-gap"><small>{% if link.missing %}上次有效证据{% else %}来源证据{% endif %} · 检查于 {{ link.evidence_at|date:'m-d H:i' }} UTC {% if link.source_sha %}· 文件 {{ link.source_sha|slice:':8' }}{% endif %}</small><p dir="auto">{{ link.excerpt|default:'未提供文字说明' }}{% translation link.excerpt %}</p>{% if link.previous_excerpt %}<details><summary>变更前</summary><p>{{ link.previous_excerpt }}{% translation link.previous_excerpt %}</p></details>{% endif %}</div>{% endif %}</div>
 <form method="post" class="inline" action="{% url 'review' link.id %}{% querystring %}">{% csrf_token %}
 <input type="hidden" name="version" value="{{ link.updated_at.isoformat }}">
 {% if detail %}<input type="hidden" name="detail" value="1">{% endif %}
 <input name="purpose" value="{{ link.purpose }}" aria-label="渠道用途" placeholder="请填写渠道用途" required maxlength="160">
 {% if link.state != 'rejected' %}<button name="status" value="rejected">驳回</button>{% endif %}
-<button class="primary" name="status" value="approved">{% icon 'check' %}{% if link.state == 'approved' %}复核{% else %}通过{% endif %}</button>
+<button class="primary" name="status" value="approved" {% if link.missing %}disabled{% endif %}>{% icon 'check' %}{% if link.state == 'approved' %}复核{% else %}通过{% endif %}</button>
 </form></article>

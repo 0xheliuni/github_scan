@@ -1,0 +1,15 @@
+{% extends 'directory/base.html' %}{% load ui %}
+{% block subtitle %}按计划时区计算触发时间，项目快照仍以 UTC 日期为准。{% endblock %}
+{% block actions %}<a href="{% url 'plans' %}">{% icon 'back' %} 返回计划</a>{% endblock %}
+{% block content %}
+<form method="post" data-plan>{% csrf_token %}
+{% for field in form %}{% for error in field.errors %}<div class="notice error">{{ field.label }}：{{ error }}</div>{% endfor %}{% endfor %}{{ form.non_field_errors }}
+<section class="panel padded"><h2>执行内容</h2>
+<div class="auto-grid wrap-gap"><label>计划名称 {{ form.name }}</label><label>任务类型 {{ form.mode }}</label></div>
+<div data-discovery class="auto-grid wrap-gap"><label>GitHub 主题 {{ form.query }}<small>例如 developer-tools；主题和关键词至少填写一个</small></label><label>关键词 {{ form.keywords }}<small>多个词用空格分隔</small></label>
+<label>编程语言 {{ form.language }}</label><label>最低 Stars {{ form.min_stars }}</label><label>最近推送天数 {{ form.days }}</label><label>每日新增上限 {{ form.daily_limit }}</label>
+</div><div class="auto-grid wrap-gap"><label>每轮最多检查（1–1,000）{{ form.limit }}</label><label class="choice" data-discovery>{{ form.readmes }} 新项目同时提取 README 社区入口</label></div>
+<div class="note wrap-gap" data-estimate aria-live="polite"></div></section>
+<section class="panel padded"><h2>运行时间</h2><div class="auto-grid wrap-gap"><label>执行方式 {{ form.cadence }}</label><label>时区 {{ form.zone }}</label><label data-at>每天执行时间 {{ form.at }}</label><label data-every>循环间隔（15–10,080 分钟） {{ form.interval }}</label><label class="choice">{{ form.enabled }} 保存后启用定时执行</label></div>
+<div class="inline wrap-gap"><button class="primary">保存计划</button><a class="btn" href="{% url 'plans' %}">取消</a><small>新计划默认暂停。启用后从下一个时间点开始运行。</small></div></section></form>
+{% endblock %}

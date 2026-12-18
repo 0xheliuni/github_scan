@@ -1,0 +1,83 @@
+"""Conservative normalization of an explicit country label, not nationality inference."""
+
+import re
+
+COUNTRIES = {
+    "Canada": "加拿大",
+    "United States": "美国",
+    "USA": "美国",
+    "United States of America": "美国",
+    "United Kingdom": "英国",
+    "UK": "英国",
+    "England": "英国",
+    "Scotland": "英国",
+    "Ireland": "爱尔兰",
+    "Australia": "澳大利亚",
+    "New Zealand": "新西兰",
+    "Brazil": "巴西",
+    "Argentina": "阿根廷",
+    "Mexico": "墨西哥",
+    "Chile": "智利",
+    "Colombia": "哥伦比亚",
+    "Peru": "秘鲁",
+    "Japan": "日本",
+    "China": "中国",
+    "Taiwan": "中国台湾",
+    "Hong Kong": "中国香港",
+    "Macau": "中国澳门",
+    "Singapore": "新加坡",
+    "South Korea": "韩国",
+    "India": "印度",
+    "Thailand": "泰国",
+    "Indonesia": "印度尼西亚",
+    "Vietnam": "越南",
+    "Philippines": "菲律宾",
+    "Malaysia": "马来西亚",
+    "Bangladesh": "孟加拉国",
+    "Pakistan": "巴基斯坦",
+    "Nepal": "尼泊尔",
+    "Sri Lanka": "斯里兰卡",
+    "Israel": "以色列",
+    "Türkiye": "土耳其",
+    "Turkey": "土耳其",
+    "Saudi Arabia": "沙特阿拉伯",
+    "United Arab Emirates": "阿联酋",
+    "France": "法国",
+    "Italy": "意大利",
+    "Germany": "德国",
+    "Spain": "西班牙",
+    "Portugal": "葡萄牙",
+    "Sweden": "瑞典",
+    "Norway": "挪威",
+    "Finland": "芬兰",
+    "Netherlands": "荷兰",
+    "The Netherlands": "荷兰",
+    "Belgium": "比利时",
+    "Switzerland": "瑞士",
+    "Denmark": "丹麦",
+    "Poland": "波兰",
+    "Russia": "俄罗斯",
+    "Ukraine": "乌克兰",
+    "Romania": "罗马尼亚",
+    "Austria": "奥地利",
+    "Czechia": "捷克",
+    "Greece": "希腊",
+    "Hungary": "匈牙利",
+    "Serbia": "塞尔维亚",
+    "Bulgaria": "保加利亚",
+    "Croatia": "克罗地亚",
+    "Nigeria": "尼日利亚",
+    "South Africa": "南非",
+    "Kenya": "肯尼亚",
+    "Egypt": "埃及",
+    "Morocco": "摩洛哥",
+}
+_LABELS = {k.casefold(): v for k, v in COUNTRIES.items()} | {v: v for v in COUNTRIES.values()}
+
+
+def location_label(raw):
+    if re.search(r"[/;|&→]|\bor\b|\band\b", raw, re.I):
+        return ""
+    parts = [part.strip().casefold() for part in re.split(r"[,，]", raw)]
+    labels = {_LABELS[k] for k in parts if k in _LABELS}
+    return _LABELS.get(parts[-1], "") if len(labels) == 1 else ""

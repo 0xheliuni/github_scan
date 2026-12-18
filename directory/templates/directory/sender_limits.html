@@ -1,0 +1,1 @@
+<label>每日上限<input type="number" required name="daily_limit" min="1" max="500" value="{{ row.daily_limit|default:20 }}"></label><label>开始时<input type="number" required name="start_hour" min="0" max="23" value="{{ row.start_hour|default:0 }}"></label><label>结束时<input type="number" required name="end_hour" min="1" max="24" value="{{ row.end_hour|default:24 }}"></label>

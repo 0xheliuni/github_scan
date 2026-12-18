@@ -1,0 +1,122 @@
+{% extends 'directory/base.html' %}{% load ui %}
+{% block subtitle %}在 <a href="{% url 'project' p.id %}">{{ p.full_name }}</a> 贡献 {{ person.count|num }} 次{% if profile.name %} · {{ profile.name }}{% endif %}{% endblock %}
+{% block actions %}
+<a class="btn" href="{% url 'contributors' p.id %}?page={{ index }}{% if selected %}&amp;contact={{ selected }}{% endif %}#person-{{ person.id }}">{% icon 'users' %}贡献者列表</a>
+{% if previous %}<a class="btn" href="{% url 'contributor' p.id previous.id %}?page={{ index }}{% if selected %}&amp;contact={{ selected }}{% endif %}" title="@{{ previous.login }}">{% icon 'back' %}上一位</a>{% endif %}
+{% if following %}<a class="btn" href="{% url 'contributor' p.id following.id %}?page={{ index }}{% if selected %}&amp;contact={{ selected }}{% endif %}" title="@{{ following.login }}">下一位 {% icon 'chev' %}</a>{% endif %}
+{% endblock %}
+{% block content %}
+{% for error in errors %}<div class="notice error" role="alert">{{ error }} <a href="{% querystring %}">重试</a></div>{% endfor %}
+<section class="panel padded profile-panel">
+  <div class="between">
+    <h2>公开主页</h2>
+    <div class="inline">
+      <a href="https://github.com/{{ person.login }}" target="_blank" rel="noopener noreferrer">GitHub 主页 {% icon 'external' %}</a>
+      {% if readme %}<a href="https://github.com/{{ person.login }}/{{ person.login }}#readme" target="_blank" rel="noopener noreferrer">个人 README {% icon 'external' %}</a>{% endif %}
+    </div>
+  </div>
+  {% if profile %}<p dir="auto">{{ profile.bio|default:"未填写个人简介" }}{% translation profile.bio %}</p>{% endif %}
+  <div class="line">
+    {% if profile %}<span>{{ profile.repos|num }} 个公开仓库</span>{% endif %}
+    {% if profile %}<span>地区：{{ profile.region|default:'未知' }}{% if profile.location %} · GitHub 自述：{{ profile.location }}（未核实）{% endif %}</span>{% endif %}
+    <a target="_blank" rel="noopener noreferrer" href="{{ p.github }}/pulls?q=is%3Apr+author%3A{{ person.login }}">在此项目的 PR {% icon 'external' %}</a>
+    <a href="{% url 'project' p.id %}#links">本项目社区 {% icon 'arrow' %}</a>
+    <span data-quota>{% if quota %}GitHub API 上次剩余 {{ quota }}{% endif %}</span>
+  </div>
+</section>
+{% if profile %}
+<section class="panel padded">
+  <div class="between"><h2>已授权联系方式</h2><a href="/messages/">消息中心 {% icon 'arrow' %}</a></div>
+  {% if restriction %}<div class="note">原文明确表示{% if restriction == 'dm' %}请勿私信{% else %}请勿联系{% endif %}。相关渠道已暂停。</div>{% endif %}
+  {% for r in authorized %}<div class="link-row"><div class="link-info"><b>{{ r.campaign.title }}</b><p>本人填写：{{ r.region|default:'地区未知' }} · {{ r.language }} · {{ r.get_channel_display }} · 已加密保存至本次活动</p></div><a class="btn" href="/messages/{{ r.pk }}/">查看沟通选项</a></div>
+  {% empty %}<p>尚无此项目下的已授权报名。本人通过活动报名并核验后，可在这里直接联系。</p>{% endfor %}
+</section>
+<section class="panel padded">
+  <div class="between"><h2>公开交流渠道</h2><small>先查看原文中的联系偏好，公开展示不代表接受私信。</small></div>
+  {% if readme.preferences %}
+  <div class="preferences"><small>个人 README 相关原文</small>{% for line in readme.preferences %}<p dir="auto">{{ line }}{% translation line %}</p>{% endfor %}</div>
+  {% endif %}
+  {% if restriction == 'all' %}<p>本人已注明请勿联系，已停止查找个人渠道。</p>
+  {% elif contacts or profile.mail_hint or readme.mail_hint %}
+  <div class="contact-grid">
+    {% for link in contacts %}
+    <a class="channel" href="{{ link.url }}" target="_blank" rel="noopener noreferrer nofollow">
+      <span class="tag {% if link.priority %}tag-discord{% endif %}">{{ link.title }}</span>
+      <span><b>{{ link.handle|default:link.host|truncatechars:55 }}</b><small>来自{{ link.source }}</small></span>{% icon 'external' %}
+    </a>
+    {% endfor %}
+    {% if profile.mail_hint or readme.mail_hint %}
+    <a class="channel" href="https://github.com/{{ person.login }}{% if readme.mail_hint %}/{{ person.login }}#readme{% endif %}" target="_blank" rel="noopener noreferrer">
+      <span class="tag">邮箱说明</span><span><b>在原文中查看</b><small>来自{% if readme.mail_hint %}个人 README{% else %}主页{% endif %}</small></span>{% icon 'external' %}
+    </a>
+    {% endif %}
+  </div>
+  {% else %}<p>{% if errors %}暂未加载到公开交流渠道。{% else %}个人资料中未发现公开交流渠道。{% endif %}</p>{% endif %}
+</section>
+{% if restriction != 'all' %}
+<section class="panel padded" id="project-socials" data-project-check="{% url 'check_contributor' p.id person.id %}?page={{ index }}{% if others %}&amp;others=1{% endif %}" {% if paused %}data-paused{% endif %}>
+  <div class="between">
+    <h2>项目中的社交链接</h2>
+    <button type="button" data-check-projects>{% icon 'sync' %}<span>检查项目</span></button>
+  </div>
+  <div class="inline check-progress">
+    <span data-scope="owned" data-page="{% if merged %}1{% else %}{{ repo_page }}{% endif %}">自有仓库 · 第 {% if merged %}1{% else %}{{ repo_page }}{% endif %} 页 <b>待检查</b></span>
+    <span data-scope="merged" data-page="{% if merged %}{{ repo_page }}{% else %}1{% endif %}">参与项目 · 第 {% if merged %}{{ repo_page }}{% else %}1{% endif %} 页 <b>待检查</b></span>
+  </div>
+  <p class="muted">自动检查两类项目各前 3 个仓库，查找 README、仓库简介和本人合并 PR 中的社交链接。仅列出有署名或第一人称说明的线索，请核对来源。项目群单独显示。</p>
+  <div class="source-grid" data-results>{% include 'directory/project_socials.html' %}</div>
+  <p data-scan-note role="status" class="muted">{% if paused %}请等待额度恢复后重试。{% else %}正在核对项目来源…{% endif %}</p>
+</section>
+{% endif %}
+<section class="panel" id="work">
+  <div class="tabline"><div class="tabs">
+    <a href="?page={{ index }}{% if selected %}&amp;contact={{ selected }}{% endif %}#work" {% if not merged %}class="on" aria-current="page"{% endif %}>{% icon 'repo' %}自有仓库</a>
+    <a href="?page={{ index }}{% if selected %}&amp;contact={{ selected }}{% endif %}&amp;tab=merged#work" {% if merged %}class="on" aria-current="page"{% endif %}>{% icon 'rise' %}参与项目 · 合并 PR</a>
+  </div><small>第 {{ repo_page }} 页</small></div>
+  <div class="inset">
+    {% if merged %}<div class="inline wrap-gap">
+      {% if others %}<span class="tag tag-discord">已排除 {{ p.full_name }}</span><a href="?page={{ index }}{% if selected %}&amp;contact={{ selected }}{% endif %}&amp;tab=merged#work">显示全部</a>
+      {% else %}<a class="btn" href="?page={{ index }}{% if selected %}&amp;contact={{ selected }}{% endif %}&amp;tab=merged&amp;others=1#work">{% icon 'filter' %}排除当前项目</a><small>看看这位贡献者还参与了哪些仓库</small>{% endif %}
+    </div>{% endif %}
+    <p class="work-note">{% if merged %}按最近更新的公开合并 PR 分页，同页按仓库归组。不含自有仓库，搜索结果可能不完整。{% else %}按推送时间排序，单独标注 Fork 和归档项目。{% endif %}项目交流入口不代表作者个人联系方式。</p>
+    {% for repo in repos %}
+    <div class="work-item" id="repo-{{ forloop.counter }}">
+      <div class="between">
+        <div class="link-info">
+          <a class="work-name" href="https://github.com/{{ repo.name }}" target="_blank" rel="noopener noreferrer">{{ repo.name }} {% icon 'external' %}</a>
+          {% if repo.archived %}<span class="tag">已归档</span>{% endif %} {% if repo.fork %}<span class="tag">Fork</span>{% endif %}
+          {% if repo.description %}<p dir="auto">{{ repo.description }}{% translation repo.description %}</p>{% endif %}
+          {% if not merged %}
+          <div class="line">
+            {% if repo.language %}<span class="lang"><i style="background:{{ repo.language|lang_color }}"></i>{{ repo.language }}</span>{% endif %}
+            <span>★ {{ repo.stars|num }}</span>{% if repo.pushed %}<span>推送于 {{ repo.pushed }}</span>{% endif %}
+            {% if repo.homepage %}<a href="{{ repo.homepage }}" target="_blank" rel="noopener noreferrer nofollow">项目网站 {% icon 'external' %}</a>{% endif %}
+            {% if repo.discussions %}<a href="https://github.com/{{ repo.name }}/discussions" target="_blank" rel="noopener noreferrer">Discussions {% icon 'external' %}</a>{% endif %}
+          </div>
+          {% else %}
+            {% for pr in repo.pulls %}<p><a href="https://github.com/{{ repo.name }}/pull/{{ pr.num }}" target="_blank" rel="noopener noreferrer">#{{ pr.num }} {{ pr.title }}</a> <small>{{ pr.date }} 合并</small>{% translation pr.title %}</p>{% endfor %}
+          {% endif %}
+        </div>
+        {% if repo.expanded %}<a class="btn" href="{% querystring inspect=None %}#repo-{{ forloop.counter }}">收起入口</a>
+        {% else %}<a class="btn" href="{% querystring inspect=repo.name %}#repo-{{ forloop.counter }}">{% icon 'link' %}查看交流入口</a>{% endif %}
+      </div>
+      {% if repo.expanded %}
+      <div class="work-links inline">
+        {% if merged and repo.homepage %}<a class="btn" href="{{ repo.homepage }}" target="_blank" rel="noopener noreferrer nofollow">项目网站 {% icon 'external' %}</a>{% endif %}
+        {% if merged and repo.discussions %}<a class="btn" href="https://github.com/{{ repo.name }}/discussions" target="_blank" rel="noopener noreferrer">Discussions {% icon 'external' %}</a>{% endif %}
+        {% if repo.readme.links %}<span class="muted">README 候选入口</span>{% endif %}
+        {% for link in repo.readme.links %}<a class="btn" href="{{ link.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ link.title }} · {{ link.host }} {% icon 'external' %}</a>
+        {% empty %}<span class="muted">README 暂无可识别的交流入口。</span>{% endfor %}
+        <a href="https://github.com/{{ repo.name }}#readme" target="_blank" rel="noopener noreferrer">查看 README 原文 {% icon 'external' %}</a>
+      </div>
+      {% endif %}
+    </div>
+    {% empty %}<div class="empty">这一页没有可展示的{% if merged %}公开合并 PR{% else %}公开仓库{% endif %}。</div>{% endfor %}
+  </div>
+  <div class="pager"><span>第 {{ repo_page }} 页</span>
+    {% if repo_page > 1 %}<a class="btn" href="{% querystring repo_page=repo_page|add:'-1' inspect=None %}#work">{% icon 'back' %}上一页</a>{% endif %}
+    {% if has_next %}<a class="btn" href="{% querystring repo_page=repo_page|add:'1' inspect=None %}#work">下一页 {% icon 'chev' %}</a>{% endif %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

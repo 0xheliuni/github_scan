@@ -1,8 +1,12 @@
 from django import template
 from django.utils.html import format_html
 
+from directory.translation import chinese
+
 register = template.Library()
 ICONS = {
+    "mail": "M3 5h18v14H3zM3 6l9 7 9-7",
+    "settings": "M3 7h4m4 0h10M3 17h10m4 0h4M9 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4M15 15a2 2 0 1 1 0 4 2 2 0 0 1 0-4",
     "discover": "M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20 M16.8 7.2l-3.1 6.5-6.5 3.1 3.1-6.5z",
     "book": "M5 4q0-2 2-2h10q2 0 2 2v18l-7-5-7 5z",
     "link": "M10 13.8a4 4 0 0 0 5.8 0l4-4a4.2 4.2 0 0 0-6-6l-2 2M14 10.2a4 4 0 0 0-5.8 0l-4 4a4.2 4.2 0 0 0 6 6l2-2",
@@ -43,6 +47,19 @@ def icon(name):
 @register.filter
 def num(value):
     return f"{value:,}"
+
+
+@register.simple_tag(takes_context=True)
+def translation(context, value, private=False):
+    if not context.get("show_translation", True):
+        return ""
+    result = chinese(value, private=private)
+    if not result:
+        return ""
+    return format_html(
+        '<small class="translation" lang="zh-Hans" dir="ltr" title="参考译文，请以原文为准">译文：{}</small>',
+        result,
+    )
 
 
 @register.filter

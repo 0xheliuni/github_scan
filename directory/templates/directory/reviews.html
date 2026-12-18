@@ -1,4 +1,5 @@
 {% extends 'directory/base.html' %}{% load ui %}
+{% block actions %}<a class="btn" href="{% url 'rules' %}">{% icon 'settings' %}规则与记录</a>{% endblock %}
 {% block subtitle %}核对项目归属和渠道用途，30 天后重新复核。核验通过不代表获准发布活动。{% endblock %}
 {% block content %}<section class="panel">
 <div class="tabline"><div class="tabs">

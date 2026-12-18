@@ -11,3 +11,7 @@
 **/*.log
 **/*.pem
 **/*.key
+!requirements-translation.txt
+!install_translation.py
+!translate-en_zh-1_9.argosmodel
+!translate-zh_en-1_9.argosmodel

@@ -1,0 +1,15 @@
+{% extends 'directory/base.html' %}{% load ui %}
+{% block subtitle %}按天或间隔运行。相同计划不会重叠，停机期间错过的执行合并为一次。{% endblock %}
+{% block actions %}<a href="{% url 'jobs' %}" class="btn">执行记录</a><a href="{% url 'new_plan' %}" class="btn primary">{% icon 'plus' %}新建计划</a>{% endblock %}
+{% block content %}
+<section class="panel padded"><div class="between"><h2>我的计划 · {{ plans|length }}</h2><a href="{% url 'settings' %}">API 用量 {% icon 'arrow' %}</a></div>
+{% for plan in plans %}<article class="link-row"><div class="link-info"><div class="tags"><b>{{ plan.name }}</b><span class="tag {% if plan.enabled %}approved{% endif %}">{% if plan.enabled %}已启用{% else %}已暂停{% endif %}</span>{% if plan.live %}<a class="tag pending" href="{% url 'jobs' %}">#{{ plan.live.pk }} · {{ plan.live.get_status_display }}</a>{% endif %}</div>
+<p>{{ plan.get_mode_display }} · {{ plan.frequency }} · 每次最多 {{ plan.limit }} 条{% if plan.mode == 'topic' %} · {{ plan.query }} {{ plan.keywords }} {{ plan.language }} · ★ ≥ {{ plan.min_stars }} · 每日新增上限 {{ plan.daily_limit }}{% endif %}</p>
+<div class="line"><small>{% if plan.local_due %}下次 {{ plan.local_due }} · {{ plan.zone }}{% else %}未安排定时执行{% endif %}</small><small>上次 {% if plan.last_run %}{{ plan.last_run|date:'m-d H:i' }} UTC{% else %}尚未运行{% endif %}</small>{% if plan.cursor %}<span class="tag">有未处理候选</span>{% endif %}</div></div>
+<div class="inline"><form class="inline" method="post" action="{% url 'plan_action' plan.pk %}">{% csrf_token %}
+{% if not plan.live %}<a href="{% url 'edit_plan' plan.pk %}" class="btn">编辑</a>{% if plan.mode == 'topic' and plan.last_run %}<button name="action" value="reset" data-ask="将丢弃未处理候选，下次按完整搜索窗口重新查找？">重置窗口</button>{% endif %}{% endif %}
+{% if plan.enabled %}<button name="action" value="pause">暂停计划</button>{% else %}<button name="action" value="enable">启用计划</button>{% endif %}
+{% if plan.live %}<button name="action" value="cancel" data-ask="取消本次执行？已写入数据保留。">取消本次</button>{% else %}<button name="action" value="run" class="primary">执行一次</button>{% endif %}</form></div></article>
+{% empty %}<div class="empty">{% icon 'clock' %}<h3>还没有定时计划</h3>先保存为暂停状态，检查搜索条件后再启用。</div>{% endfor %}</section>
+<section class="panel padded"><h2>建议搭配</h2><div class="steps"><div><b>01　发现新项目</b><p>每 6 小时按主题找新项目，按仓库 ID 去重。可独立设置每日新增上限。</p></div><div><b>02　更新指标</b><p>每天检查一次，优先更新最久未采样的仓库。当天已有快照的项目跳过。</p></div><div><b>03　复查来源</b><p>每天分批检查 7 天未复查的项目。只在 README 变化时重新提取入口。</p></div></div></section>
+{% endblock %}

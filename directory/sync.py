@@ -2,7 +2,6 @@
 
 import base64
 import hashlib
-import os
 import re
 import time
 from datetime import UTC, datetime, timedelta
@@ -17,7 +16,10 @@ from django.db import transaction
 from django.utils.dateparse import parse_datetime
 from markdown_it import MarkdownIt
 
+from . import evidence
 from .models import CommunityLink, Project, Snapshot
+from .quota import PauseSync as _PauseSync
+from .quota import SyncError, guard, observe, token_for
 
 API = "https://api.github.com"
 REPO = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/(?!\.{1,2}$)[a-zA-Z0-9_.-]{1,100}")
@@ -26,15 +28,15 @@ DEFAULT_TOPICS = ("developer-tools", "machine-learning")
 HTTPS = URLValidator(schemes=["https"])
 
 
-class SyncError(Exception):
-    """Safe to display to operators. Never include raw GitHub responses."""
-
-
-class _PauseSync(SyncError):
-    """Stop the whole run rather than retry every repository on a quota error."""
+class UnavailableProject(SyncError):
+    """A search hit is no longer eligible. Do not retry it in this search window."""
 
 
 class _GitHub(requests.Session):
+    attempts = 4
+    timeout = (3, 8)
+    token_env = "GITHUB_TOKEN"
+
     def __init__(self):
         super().__init__()
         self.headers.update(
@@ -44,47 +46,41 @@ class _GitHub(requests.Session):
                 "User-Agent": "github-scan-project-directory",
             }
         )
-        if token := os.getenv("GITHUB_TOKEN"):
+        if token := token_for(self.token_env):
             self.headers["Authorization"] = f"Bearer {token}"
-        self.exhausted = {}
+        self.reserve = 0
+        self.usage = {"core": 0, "search": 0}
 
     def fetch(self, path, *, params=None, etag="", redirected=False):
         resource = "search" if path.startswith("/search/") else "core"
-        if resource in self.exhausted:
-            raise _PauseSync(self.exhausted[resource])
-        for attempt in range(4):
+        auth = "Authorization" in self.headers
+        for attempt in range(self.attempts):
+            guard(auth, resource, self.reserve)
+            self.usage[resource] += 1
             try:
                 response = self.get(
                     API + path,
                     params=params,
                     allow_redirects=False,
-                    timeout=(3, 8),
+                    timeout=self.timeout,
                     headers={"If-None-Match": etag} if etag else {},
                 )
             except requests.RequestException:
-                if attempt == 3:
+                if attempt + 1 == self.attempts:
                     raise SyncError("连接 GitHub 失败，请稍后重试。") from None
             else:
                 code, headers = response.status_code, response.headers
-                if headers.get("X-RateLimit-Remaining") == "0":
-                    reset = headers.get("X-RateLimit-Reset", "")
-                    wait = max(1, int(reset) - int(time.time())) if reset.isdigit() else 60
-                    self.exhausted[resource] = f"GitHub {resource} 额度耗尽，请在 {wait} 秒后重试。"
-                if code in (403, 429) or (code >= 400 and "Retry-After" in headers):
-                    if resource in self.exhausted:
-                        raise _PauseSync(self.exhausted[resource])
-                    wait = headers.get("Retry-After", "60")
-                    raise _PauseSync(f"GitHub 限流或访问受限，请检查权限，至少等待 {wait} 秒。")
-                if code == 401:
-                    raise _PauseSync("GitHub 认证失败，请检查 GITHUB_TOKEN 配置。")
+                observe(auth, resource, response)
                 if code in (301, 302, 307, 308) and not redirected:
                     # Renamed repositories can redirect to their canonical numeric ID.
                     target = headers.get("Location", "")
                     if re.fullmatch(r"https://api\.github\.com/repositories/\d+(?:/readme)?", target):
                         return self.fetch(target[len(API) :], etag=etag, redirected=True)
+                if code == 204 and path.endswith("/contributors"):
+                    return response
                 if code in (200, 404) or (code == 304 and etag):
                     return response
-                if code < 500 or attempt == 3:
+                if code < 500 or attempt + 1 == self.attempts:
                     raise SyncError(f"GitHub 请求失败（HTTP {code}）。")
             time.sleep(2**attempt)
 
@@ -100,15 +96,27 @@ def _json(response):
 
 
 class _Anchors(HTMLParser):
-    """Only read href values, never load linked pages, execute HTML or fetch images."""
+    """Read link destinations and labels, never load linked pages, execute HTML or fetch images."""
 
     def __init__(self):
         super().__init__()
-        self.urls = []
+        self.links = []
+        self.active = False
 
     def handle_starttag(self, tag, attrs):
         if tag == "a":
-            self.urls.append(dict(attrs).get("href") or "")
+            self.links.append([dict(attrs).get("href") or "", ""])
+            self.active = True
+        elif tag == "img":
+            self.handle_data(dict(attrs).get("alt") or "")
+
+    def handle_data(self, data):
+        if self.active:
+            self.links[-1][1] = (self.links[-1][1] + data)[:120]
+
+    def handle_endtag(self, tag):
+        if tag == "a":
+            self.active = False
 
 
 # Strict allowlist: no ambiguous personal profiles, individual handles or mailto URLs.
@@ -124,20 +132,40 @@ _CHANNELS = (
 )
 
 
-def extract_candidates(markdown, full_name):
-    """Return {canonical_url: (platform, kind)}. All results require human review."""
+def markdown_links(markdown, *, prose=None, contexts=None):
     links = _Anchors()
     for block in MarkdownIt("commonmark").parse(markdown):
+        start = len(links.links)
         if block.type == "html_block":
             links.feed(block.content)
+        line = []
         for child in block.children or ():
+            if (prose is not None or contexts is not None) and child.type == "text":
+                line.append(child.content)
             if child.type == "link_open":
-                links.urls.append(child.attrGet("href") or "")
+                links.handle_starttag("a", child.attrs.items())
+            elif child.type == "link_close":
+                links.handle_endtag("a")
+            elif child.type in ("text", "image"):
+                links.handle_data(child.content)
             elif child.type == "html_inline":
                 links.feed(child.content)
+        if line and prose is not None:
+            prose.append(" ".join(line))
+        if contexts is not None:
+            for url, label in links.links[start:]:
+                contexts[url] = evidence.snippet(" ".join(line) or label)
+    return links.links
 
+
+def extract_candidates(markdown, full_name):
+    """Return {canonical_url: (platform, kind)}. All results require human review."""
+    return community_candidates(markdown_links(markdown), full_name)
+
+
+def community_candidates(links, full_name):
     results = {}
-    for url in links.urls:
+    for url, _ in links:
         if len(url) > 500 or not url.isascii() or any(c.isspace() for c in url):
             continue
         try:
@@ -159,23 +187,43 @@ def extract_candidates(markdown, full_name):
     return results
 
 
+def readme_bytes(response):
+    payload = _json(response)
+    try:
+        if payload["encoding"] != "base64" or len(payload["content"]) > 1_500_000:
+            raise ValueError
+        content = base64.b64decode("".join(payload["content"].split()), validate=True)
+        if len(content) > 1_048_576 or len(content) != payload.get("size", len(content)):
+            raise ValueError
+    except (KeyError, TypeError, AttributeError, ValueError):
+        raise SyncError("README 过大、格式错误或不完整，保留上次审核结果。") from None
+    return content
+
+
 def _readme(client, project):
-    response = client.fetch(f"/repos/{project.full_name}/readme", etag=project.readme_etag)
+    response = client.fetch(
+        f"/repos/{project.full_name}/readme", etag=project.readme_etag if project.sources_at else ""
+    )
+    now = datetime.now(UTC)
     if response.status_code == 304:
+        Project.objects.filter(pk=project.pk, synced_at=project.synced_at).update(sources_at=now)
+        CommunityLink.objects.filter(
+            project=project, source_kind="readme", missing=False, source_sha=project.readme_sha
+        ).update(evidence_at=now)
         return 0
     content, digest = b"", ""
     if response.status_code == 200:
-        payload = _json(response)
-        try:
-            if payload["encoding"] != "base64" or len(payload["content"]) > 1_500_000:
-                raise ValueError
-            content = base64.b64decode("".join(payload["content"].split()), validate=True)
-            if len(content) > 1_048_576 or len(content) != payload.get("size", len(content)):
-                raise ValueError
-        except (KeyError, TypeError, AttributeError, ValueError):
-            raise SyncError("README 过大、格式错误或不完整，保留上次审核结果。") from None
+        content = readme_bytes(response)
         digest = hashlib.sha1(b"blob %d\0" % len(content) + content, usedforsecurity=False).hexdigest()
-    candidates = extract_candidates(content.decode("utf-8", "replace"), project.full_name)
+    contexts = {}
+    links = markdown_links(content.decode("utf-8", "replace"), contexts=contexts)
+    candidates = community_candidates(links, project.full_name)
+    excerpts = {}
+    for raw, label in links:
+        for url in community_candidates([(raw, label)], project.full_name):
+            excerpts.setdefault(url, contexts.get(raw, ""))
+    if project.discussions is False:
+        candidates.pop(project.github + "/discussions", None)
     if len(candidates) > 100:
         raise SyncError("README 中的候选链接过多，请人工复核。")
     source = f"https://github.com/{project.full_name}#readme"
@@ -185,13 +233,10 @@ def _readme(client, project):
         if current.synced_at != project.synced_at:
             return 0  # A newer sync superseded this request.
         existing = CommunityLink.objects.filter(project=project, source_kind="readme")
-        existing.exclude(url__in=list(candidates)).filter(status__in=("pending", "approved")).update(
-            status="stale",
-            checked_at=None,
-            updated_at=datetime.now(UTC),
-        )
+        for link in existing.select_for_update().exclude(url__in=list(candidates)).filter(missing=False):
+            evidence.stale(link, "README 不再包含该入口", True)
         for url, (platform, kind) in candidates.items():
-            link, created = CommunityLink.objects.get_or_create(
+            link, created = CommunityLink.objects.select_for_update().get_or_create(
                 project=project,
                 url=url,
                 defaults={
@@ -204,19 +249,25 @@ def _readme(client, project):
             )
             if created:
                 added += 1
-            elif link.source_kind == "readme":
-                if link.status == "stale":
-                    existing.filter(pk=link.pk, status="stale").update(
-                        status="pending",
-                        checked_at=None,
-                        updated_at=datetime.now(UTC),
-                    )
-                if link.source_url != source:
-                    existing.filter(pk=link.pk).update(source_url=source)
+            if link.source_kind == "readme":
+                excerpt = excerpts.get(url, "")
+                changed = bool(link.source_sha and link.excerpt != excerpt)
+                if changed:
+                    link.previous_excerpt = link.excerpt
+                link.source_sha, link.source_url, link.excerpt = digest, source, excerpt
+                link.evidence_at = now
+                if link.missing and link.status == "stale":
+                    link.status = "pending"
+                link.missing = False
+                if changed and link.status == "approved":
+                    evidence.stale(link, "README 联系说明发生变化", False)
+                else:
+                    link.save()
         project.readme_sha = digest
         tag = response.headers.get("ETag", "")
         project.readme_etag = tag if digest and len(tag) <= 250 else ""
-        project.save(update_fields=["readme_sha", "readme_etag"])
+        project.sources_at = now
+        project.save(update_fields=["readme_sha", "readme_etag", "sources_at"])
     return added
 
 
@@ -239,7 +290,8 @@ def _metadata(client, full_name, expected_id=None):
     if not _eligible(data):
         if response.status_code == 404 or "private" in data:
             Project.objects.filter(full_name__iexact=full_name, sample=False).update(active=False)
-        raise SyncError("未找到可同步的公开、未归档且非 Fork 的项目。")
+            raise UnavailableProject("未找到可同步的公开、未归档且非 Fork 的项目。")
+        raise SyncError("GitHub 项目数据不完整，无法核实公开状态。")
     try:
         repo_id, name = int(data["id"]), data["full_name"]
         stars, forks = int(data["stargazers_count"]), int(data["forks_count"])
@@ -257,7 +309,7 @@ def _metadata(client, full_name, expected_id=None):
         Project.objects.filter(pk=expected_id, full_name__iexact=full_name, sample=False).update(
             active=False
         )
-        raise SyncError("仓库名称已被其他项目使用，请确认后重新添加。")
+        raise UnavailableProject("仓库名称已被其他项目使用，请确认后重新添加。")
     home = data.get("homepage") or ""
     try:
         HTTPS(home)
@@ -269,7 +321,8 @@ def _metadata(client, full_name, expected_id=None):
     with transaction.atomic():
         if Project.objects.filter(pk=repo_id, sample=True).exists():
             raise SyncError("编号与示例数据冲突，请切换到正式数据库。")
-        project, _ = Project.objects.update_or_create(
+        previous = Project.objects.select_for_update().filter(pk=repo_id).first()
+        project, created = Project.objects.update_or_create(
             pk=repo_id,
             defaults={
                 "full_name": name,
@@ -282,8 +335,23 @@ def _metadata(client, full_name, expected_id=None):
                 "pushed_at": pushed,
                 "active": True,
                 "synced_at": now,
+                "discussions": data.get("has_discussions")
+                if isinstance(data.get("has_discussions"), bool)
+                else None,
             },
         )
+        if created:
+            project.discovered_at = now
+            project.save(update_fields=["discovered_at"])
+        Project.objects.filter(sample=True, active=True, full_name__iexact=name).update(active=False)
+        if previous and previous.full_name != name:
+            project.readme_etag = ""
+            project.sources_at = None
+            project.save(update_fields=["readme_etag", "sources_at"])
+            for link in project.links.select_for_update().filter(source_kind="readme", missing=False):
+                evidence.stale(link, "仓库已改名，等待重新核对来源", True)
+        if project.discussions is not None:
+            evidence.discussions(project)
         Snapshot.objects.update_or_create(
             project=project,
             day=now.date(),

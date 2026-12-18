@@ -1,0 +1,38 @@
+{% extends 'directory/base.html' %}{% load ui %}
+{% block subtitle %}管理 GitHub 额度、项目池和消息策略。所有时间均为 UTC。{% endblock %}
+{% block actions %}<a href="{% url 'plans' %}" class="btn">{% icon 'clock' %} 定时计划</a><a href="{% url 'settings' %}" class="btn">{% icon 'sync' %} 刷新状态</a>{% endblock %}
+{% block content %}
+<div class="panel padded">
+ <div class="between"><h2>GitHub API</h2><span class="tag {% if online %}approved{% else %}pending{% endif %}">{% if online %}后台进程在线{% else %}未收到近期心跳{% endif %}{% if config.heartbeat %} · {{ config.heartbeat|date:'m-d H:i:s' }}{% endif %}</span></div>
+ <div class="auto-grid">
+ {% for row,stats in accounts %}
+ <article class="setting-box">
+  <div class="between"><b>{% if row.role == 'web' %}网页浏览{% else %}后台同步{% endif %}</b><span class="tag {% if row.encrypted or row.environment_set %}approved{% endif %}">{% if row.encrypted %}已配置 · 工作区{% elif row.environment_set %}已配置 · 环境变量{% elif row.environment_set == None %}待检测{% else %}匿名 · 出口 IP{% endif %}</span></div>
+  {% for label,w,fresh in stats %}
+  <div class="usage"><div class="between"><span>{{ label }} 可用</span><b>{% if fresh and w.capacity %}{{ w.remaining }} / {{ w.capacity }}{% else %}—{% endif %}</b></div>
+    {% if fresh and w.capacity %}<progress value="{{ w.remaining }}" max="{{ w.capacity }}"></progress><small>{{ w.resets_at|date:'m-d H:i:s' }} 重置</small>{% else %}<small>{% if w %}上次数据已过期{% else %}尚未获取用量{% endif %}</small>{% endif %}
+    {% if w.blocked_until > now %}<span class="tag pending">暂停至 {{ w.blocked_until|date:'H:i:s' }}</span>{% endif %}
+  </div>
+  {% endfor %}
+  <p><small>{% if row.probe %}等待后台测试…{% else %}{{ row.result|default:'可测试连接，或在正常请求后查看用量。' }} {{ row.checked_at|date:'m-d H:i' }}{% endif %}</small></p>
+  {% if admin %}<div class="inline wrap-gap"><form method="post">{% csrf_token %}<input type="hidden" name="role" value="{{ row.role }}"><button name="action" value="test">测试连接</button></form>
+   {% if not demo %}<button data-open="token-{{ row.role }}">配置令牌</button>
+   <dialog id="token-{{ row.role }}"><div class="dialog-content"><div class="between"><h2>{% if row.role == 'web' %}网页浏览{% else %}后台同步{% endif %}令牌</h2><button data-close class="bare" aria-label="关闭">{% icon 'x' %}</button></div>
+   <form method="post" class="stack" autocomplete="off">{% csrf_token %}<input type="hidden" name="role" value="{{ row.role }}">
+    <label>GitHub 公开仓库只读令牌<input type="password" name="token" maxlength="512" required autocomplete="new-password"></label>
+    <small>加密保存，不回显。工作区设置优先于环境变量。不要授予私有仓库权限。</small>
+    <button class="primary" name="action" value="set">保存令牌</button></form>
+    {% if row.encrypted %}<form class="wrap-gap" method="post" data-confirm="移除工作区令牌并恢复环境配置？">{% csrf_token %}<input type="hidden" name="role" value="{{ row.role }}"><button name="action" value="clear">移除并恢复环境配置</button></form>{% endif %}
+   </div></dialog>{% endif %}</div>{% endif %}
+ </article>{% endfor %}</div>
+ <p class="work-note">同一用户的令牌不叠加额度。系统保守合并已认证请求的预算；匿名请求按同一出口合并。数值来自最近响应，不是全天配额。</p>
+</div>
+<section class="panel padded"><div class="between"><h2>计划用量与显示</h2><small>已跟踪 {{ pool }} 个真实项目</small></div>
+{% if admin %}<form method="post" class="stack">{% csrf_token %}<div class="auto-grid"><label>为手动操作预留（%）<input type="number" name="reserve" value="{{ config.reserve }}" min="0" max="80" required></label><label>计划发现的项目池上限<input type="number" name="pool_limit" min="1" max="100000" value="{{ config.pool_limit }}" required></label></div>
+<label class="choice"><input type="checkbox" name="translate" {% if config.translate %}checked{% endif %}>在英文内容下显示中文参考译文</label>
+<div><button name="action" value="policy" class="primary">保存设置</button></div></form>{% else %}预留 {{ config.reserve }}% · 项目上限 {{ config.pool_limit }} · 仅管理员可修改全局设置{% endif %}</section>
+<section class="panel padded"><div class="between"><h2>消息与审核</h2><div class="inline"><a href="{% url 'rules' %}">审核规则 {% icon 'arrow' %}</a><a href="/messages/accounts/">发送账号 {% icon 'arrow' %}</a></div></div>
+{% if admin %}<form method="post" class="stack">{% csrf_token %}<label class="choice"><input type="checkbox" name="pause_delivery" {% if config.pause_delivery %}checked{% endif %}>暂停所有合作消息（不影响报名验证码）</label>
+<label class="choice"><input type="checkbox" name="confirmations" {% if config.confirmations %}checked{% endif %}>为新报名且主动勾选的用户自动发送报名确认（仅站内信或已验证邮件）</label>
+<small>首次合作邀请仍需人工确认；撤回或到期的授权无法发送。</small><div><button name="action" value="delivery">更新消息策略</button></div></form>{% else %}<p>消息发送{% if config.pause_delivery %}已暂停{% else %}可用{% endif %} · 报名自动确认{% if config.confirmations %}已启用{% else %}已关闭{% endif %}</p>{% endif %}</section>
+{% endblock %}

@@ -11,7 +11,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
-from .models import SOCIAL_KEYS, Campaign, Invitation, Member, Registration
+from .models import SOCIAL_KEYS, Campaign, Delivery, Invitation, Member, Registration
 
 
 def _cipher():
@@ -73,6 +73,9 @@ def confirm_code(reg, code):
         raise ValidationError("That verification code did not match.")
     reg.confirmed_at = timezone.now()
     reg.save(update_fields=["confirmed_at"])
+    from .delivery import schedule_receipt
+
+    schedule_receipt(reg)
     cache.delete(key)
 
 
@@ -91,9 +94,22 @@ def register(member, campaign, data):
     old = Registration.objects.select_for_update().filter(member=member, campaign=current).first()
     if old and hasattr(old, "invitation"):
         raise ValidationError("An invitation already exists.")
+    if old:
+        if old.deliveries.filter(state__in=["unknown", "sending"]).exists():
+            raise ValidationError("A prior message is being checked. You may still withdraw.")
+        old.deliveries.filter(state__in=["draft", "ready", "cancelled", "failed"]).delete()
     social = data["channel"] in SOCIAL_KEYS
     if social and (not data.get("share") or not data.get("contact")):
         raise ValidationError("To use this profile you must explicitly agree to share it.")
+    bot = data.get("bot")
+    if bot and (
+        not social
+        or not data.get("bot_consent")
+        or bot.owner_id != current.owner_id
+        or bot.channel != data["channel"]
+        or not bot.enabled
+    ):
+        raise ValidationError("This messaging channel is unavailable.")
     now = timezone.now()
     expires = min(now + timedelta(days=90), current.ends_at)
     reg, _ = Registration.objects.update_or_create(
@@ -114,9 +130,17 @@ def register(member, campaign, data):
             "social_expires_at": min(now + timedelta(hours=24), expires) if social else None,
             "channel": data["channel"],
             "encrypted_value": seal(data["contact"]),
+            "bot": bot,
+            "encrypted_chat": "",
+            "time_zone": data.get("time_zone", ""),
+            "contact_hold": False,
+            "request_receipt": bool(data.get("request_receipt") and not social),
             "confirmed_at": now if data["channel"] == "inbox" else None,
         },
     )
+    from .delivery import schedule_receipt
+
+    schedule_receipt(reg)
     return reg
 
 
@@ -151,7 +175,7 @@ def social_reference(member, registration_id):
 @transaction.atomic
 def confirm_social(owner, registration_id, reference, observed):
     reg = _lock_registration(owner, registration_id)
-    if not Registration.objects.pending_social().filter(pk=reg.pk).exists():
+    if reg.bot_id or not Registration.objects.pending_social().filter(pk=reg.pk).exists():
         raise ValidationError("核验申请已过期、已处理或授权失效。")
     # Both values must come from the independently received social message. Avoid
     # signaling which field matched or revealing the stored handle on failure.
@@ -169,7 +193,13 @@ def confirm_social(owner, registration_id, reference, observed):
 @transaction.atomic
 def reveal_social(owner, registration_id):
     reg = _lock_registration(owner, registration_id)
-    if not reg.is_social or not reg.eligible or reg.disclosed_at or hasattr(reg, "invitation"):
+    if (
+        reg.bot_id
+        or not reg.is_social
+        or not reg.eligible
+        or reg.disclosed_at
+        or hasattr(reg, "invitation")
+    ):
         raise ValidationError("社交渠道尚未核验、授权失效或已经查看。")
     handle = unseal(reg.encrypted_value)
     now = timezone.now()
@@ -190,6 +220,15 @@ def reveal_social(owner, registration_id):
 @transaction.atomic
 def invite(owner, registration_id, message):
     reg = _lock_registration(owner, registration_id)
+    from directory.models import Workspace
+
+    if (
+        Workspace.current().pause_delivery
+        or Delivery.objects.filter(registration=reg, purpose="invite")
+        .exclude(state="cancelled")
+        .exists()
+    ):
+        raise ValidationError("发送已暂停，或已有消息，请前往消息中心处理。")
     if reg.is_social or not reg.eligible:
         raise ValidationError("报名未核验、已撤回或授权失效。")
     if not message.strip() or len(message) > 2000:

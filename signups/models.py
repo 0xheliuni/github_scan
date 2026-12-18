@@ -64,6 +64,7 @@ class RegistrationQuerySet(models.QuerySet):
             campaign__projects=F("project_id"),
             project__active=True,
             member__do_not_contact=False,
+            contact_hold=False,
             consent_owner_id=F("campaign__owner_id"),
             consent_purpose=F("campaign__purpose"),
             verified_at__isnull=False,
@@ -107,6 +108,11 @@ class Registration(models.Model):
     verified_at = models.DateTimeField(null=True, blank=True)
     channel = models.CharField(max_length=25, choices=CHANNELS, default="inbox")
     encrypted_value = models.TextField(blank=True)
+    bot = models.ForeignKey("Sender", null=True, on_delete=models.PROTECT)
+    encrypted_chat = models.TextField(blank=True)
+    request_receipt = models.BooleanField(default=False)
+    contact_hold = models.BooleanField(default=False)
+    time_zone = models.CharField(max_length=64, blank=True)
     confirmed_at = models.DateTimeField(null=True, blank=True)
     consent_owner_id = models.BigIntegerField(editable=False)
     consent_purpose = models.TextField(editable=False)
@@ -139,6 +145,10 @@ class Registration(models.Model):
     def is_social(self):
         return self.channel in SOCIAL_KEYS
 
+    @property
+    def can_message(self):
+        return not self.is_social or bool(self.bot_id and self.encrypted_chat and self.bot.enabled)
+
 
 class Invitation(models.Model):
     registration = models.OneToOneField(
@@ -148,3 +158,56 @@ class Invitation(models.Model):
     sent_at = models.DateTimeField(default=timezone.now)
     reply = models.TextField(blank=True)
     replied_at = models.DateTimeField(null=True, blank=True)
+
+
+class Sender(models.Model):
+    CHANNELS = {"email": "邮件 · SMTP", "telegram": "Telegram Bot", "discord": "Discord 应用"}
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    name = models.CharField(max_length=64)
+    channel = models.CharField(max_length=12, choices=CHANNELS)
+    identity = models.CharField(max_length=250)
+    credential = models.TextField(blank=True)
+    verification = models.TextField(blank=True)
+    enabled = models.BooleanField(default=False)
+    daily_limit = models.PositiveSmallIntegerField(default=20)
+    start_hour = models.PositiveSmallIntegerField(default=0)
+    end_hour = models.PositiveSmallIntegerField(default=24)
+    last_test = models.CharField(max_length=100, blank=True)
+
+    def __str__(self):
+        return self.name
+
+
+class MessageTemplate(models.Model):
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    name = models.CharField(max_length=64)
+    text = models.CharField(max_length=2000)
+
+
+class Delivery(models.Model):
+    STATES = {
+        "draft": "草稿",
+        "ready": "待发送",
+        "sending": "发送中",
+        "sent": "已提交",
+        "cancelled": "已取消",
+        "failed": "失败",
+        "unknown": "待核实",
+    }
+    registration = models.ForeignKey(Registration, on_delete=models.CASCADE, related_name="deliveries")
+    sender = models.ForeignKey(Sender, null=True, on_delete=models.PROTECT)
+    purpose = models.CharField(max_length=20, choices={"invite": "合作邀请", "receipt": "自动报名确认"})
+    consent_at = models.DateTimeField()
+    channel = models.CharField(max_length=25)
+    body = models.CharField(max_length=2000)
+    state = models.CharField(max_length=16, choices=STATES, default="draft")
+    reason = models.CharField(max_length=160, blank=True)
+    run_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+    submitted_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["registration", "purpose"], name="one_message_per_event")
+        ]
+        indexes = [models.Index(fields=["state", "run_at"], name="pending_messages")]

@@ -1,0 +1,6 @@
+{% load ui %}{% for link in extras %}
+<div class="sourced-link">
+  <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer nofollow"><span class="tag tag-discord">{{ link.title }}</span> {{ link.url|cut:"https://" }} {% icon 'external' %}</a>
+  <small>{{ link.section }} · {{ link.source }} · <a href="{{ link.origin }}" target="_blank" rel="noopener noreferrer">{{ link.repo }} · {{ link.label }} {% icon 'external' %}</a></small>
+</div>
+{% endfor %}

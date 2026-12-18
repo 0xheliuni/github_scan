@@ -1,0 +1,49 @@
+{% extends 'directory/base.html' %}{% load ui %}
+{% block subtitle %}<a href="{% url 'project' p.id %}">{{ p.full_name }}</a> · 按 GitHub 贡献次数排序，点选账号查看公开交流渠道和项目。{% endblock %}
+{% block actions %}
+<a class="btn" href="{% url 'project' p.id %}">{% icon 'back' %}返回项目</a>
+<a class="btn" target="_blank" rel="noopener noreferrer" href="{{ p.github }}/graphs/contributors">GitHub 统计 {% icon 'external' %}</a>
+{% endblock %}
+{% block content %}
+{% if error %}
+<div class="notice error" role="alert">{{ error }} <a href="{% querystring %}">重试</a> · <a href="{% url 'jobs' %}">同步任务</a></div>
+{% else %}
+<section class="panel padded" data-roster>
+  <div class="between">
+    <h2>第 {{ index }} 页 <span class="muted">· {{ people|length }} 位贡献者</span></h2>
+    <small data-quota>{% if quota %}GitHub API 上次剩余 {{ quota }}{% endif %}</small>
+  </div>
+  {% if people %}
+  <div class="inline people-filters">
+    <label class="search">{% icon 'search' %}<input type="search" placeholder="按 GitHub 用户名筛选本页" aria-label="筛选本页贡献者" data-find-person></label>
+    <select name="contact" aria-label="按公开联系方式筛选" data-contact-filter>
+      <option value="">全部联系状态</option>
+      {% for value, label in states.items %}<option value="{{ value }}" {% if selected == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <button type="button" data-check-people>{% icon 'sync' %}<span>检查联系方式</span></button>
+    <small data-matched role="status"></small>
+  </div>
+  <div class="people-hint">
+    筛选“有”或“无”时，每次最多检查 10 人的公开主页、社交账号和个人 README。项目中已发现的个人链接也计入，普通网站和项目群不计入。
+    <div data-check-note role="status"></div>
+  </div>
+  {% endif %}
+  <div class="people-grid">
+    {% for item in people %}
+    <a id="person-{{ item.id }}" class="person" data-login="{{ item.login }}" data-state="{{ item.state }}" data-check="{% url 'check_contributor' p.id item.id %}?page={{ index }}" href="{% url 'contributor' p.id item.id %}?page={{ index }}{% if selected %}&amp;contact={{ selected }}{% endif %}" {% if selected and selected != item.state %}hidden{% endif %}>
+      <span class="repo-ico c{{ item.login|color }}">{{ item.login|repo_label }}</span>
+      <span><b>@{{ item.login }}</b><small>{{ item.count|num }} 次贡献</small><span class="tag" data-contact-badge>{{ item.badge }}</span></span>{% icon 'chev' %}
+    </a>
+    {% empty %}<p>这一页没有可展示的个人账号。</p>{% endfor %}
+  </div>
+  <p class="empty" data-no-people role="status" hidden>本页未找到匹配账号，试试其他条件或翻页。</p>
+  <div class="between wrap-gap">
+    <small>每页最多 100 个账号，排除机器人和匿名记录。结果短暂缓存 10 分钟，未检查或查询失败不计入“无”。</small>
+    <div class="inline">
+      {% if index > 1 %}<a class="btn" data-roster-page href="{% querystring page=index|add:'-1' %}">{% icon 'back' %}上一页</a>{% endif %}
+      {% if more %}<a class="btn" data-roster-page href="{% querystring page=index|add:'1' %}">下一页 {% icon 'chev' %}</a>{% endif %}
+    </div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

@@ -12,3 +12,5 @@ staticfiles/
 .pytest_cache/
 .dev/
 .ruff_cache/
+.models/
+*.argosmodel

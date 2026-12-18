@@ -12,12 +12,13 @@
 </section>{% endif %}
 <section class="panel">
 <div class="tabline"><div class="tabs">
-<a class="{% if request.GET.sort != 'growth' %}on{% endif %}" href="{% querystring sort=None page=None %}">{% icon 'star' %}热门榜</a>
+<a class="{% if request.GET.sort != 'growth' and request.GET.sort != 'new' %}on{% endif %}" href="{% querystring sort=None page=None %}">{% icon 'star' %}热门榜</a>
+<a class="{% if request.GET.sort == 'new' %}on{% endif %}" href="{% querystring sort='new' page=None %}">今日新增</a>
 <a class="{% if request.GET.sort == 'growth' %}on{% endif %}" href="{% querystring sort='growth' page=None %}">{% icon 'rise' %}7 天增长榜</a>
 </div><small>{% if demo %}含示例数据 · {% endif %}{% if latest %}更新于 {{ latest|date:"m-d H:i" }} UTC{% endif %}</small></div>
 <form class="filters" method="get">
 {% if saved %}<input type="hidden" name="saved" value="1">{% endif %}
-{% if request.GET.sort == 'growth' %}<input type="hidden" name="sort" value="growth">{% endif %}
+{% if request.GET.sort == 'growth' or request.GET.sort == 'new' %}<input type="hidden" name="sort" value="{{ request.GET.sort }}">{% endif %}
 <label class="search">{% icon 'search' %}<input aria-label="搜索项目" type="search" maxlength="120" name="q" value="{{ request.GET.q }}" placeholder="搜索项目名称、简介或主题"></label>
 <select name="language" aria-label="编程语言" data-auto><option value="">全部语言</option>{% for x in languages %}<option {% if request.GET.language == x %}selected{% endif %}>{{ x }}</option>{% endfor %}</select>
 <select name="platform" aria-label="社区渠道" data-auto><option value="">全部渠道</option>{% for key,x in available.items %}<option value="{{ key }}" {% if request.GET.platform == key %}selected{% endif %}>{{ x }}</option>{% endfor %}</select>
@@ -33,7 +34,7 @@
 <tbody>{% for p in rows %}
 <tr><td><a class="repo" href="{% url 'project' p.id %}">
 <span class="repo-ico c{{ p.full_name|color }}">{{ p.full_name|repo_label }}</span>
-<div><b>{{ p.full_name }}</b>{% if demo and not p.sample %}<em>已同步</em>{% endif %}<small>{{ p.description|default:"暂无简介" }}</small></div></a></td>
+<div><b>{{ p.full_name }}</b>{% if demo and not p.sample %}<em>已同步</em>{% endif %}<small>{{ p.description|default:"暂无简介" }}</small>{% translation p.description %}</div></a></td>
 <td><span class="lang"><i style="background:{{ p.language|lang_color }}"></i>{{ p.language|default:"未知" }}</span></td>
 <td class="numeric"><b>{{ p.stars|num }}</b></td>
 <td class="numeric">{% if p.growth is None %}<span class="muted" title="缺少今日或 7 天前的快照">—</span>{% else %}<span class="{% if p.growth >= 0 %}up{% else %}down{% endif %}">{% if p.growth > 0 %}+{% endif %}{{ p.growth|num }}</span>{% endif %}</td>

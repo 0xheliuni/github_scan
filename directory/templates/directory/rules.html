@@ -1,0 +1,11 @@
+{% extends 'directory/base.html' %}{% load ui %}
+{% block subtitle %}规则只确认项目入口归属，不授予发布活动或私信的权限。{% endblock %}
+{% block actions %}<a class="btn" href="{% url 'reviews' %}">入口审核 {% icon 'arrow' %}</a>{% endblock %}
+{% block content %}
+<section class="panel padded"><div class="between"><h2>仓库 Discussions 归属核验 <span class="tag {% if config.auto_review %}approved{% endif %}">{% if config.auto_review %}已启用{% else %}仅预览{% endif %}</span></h2><small>规则版本 v1</small></div>
+<p>仅接受 GitHub 仓库详情返回的已启用讨论区。仓库 ID 和路径必须一致，人工驳回或手动补录的入口不会被覆盖。</p>
+<div class="preferences wrap-gap"><b>试跑结果 · {{ matched }} 个待审核入口符合条件</b>{% for link in examples %}<p>{{ link.project.full_name }} · {{ link.excerpt }}</p>{% endfor %}</div>
+{% if admin %}<form method="post" class="inline">{% csrf_token %}{% if config.auto_review %}<button name="action" value="disable">停用规则</button><button class="primary" name="action" value="apply" data-ask="将重新匹配并核验当前符合条件的待审核入口？">应用到存量入口</button>{% else %}<button name="action" value="enable" class="primary">启用后续自动核验</button>{% endif %}<button name="action" value="undo" data-ask="停用这条规则，并将仍由它核验的入口恢复为待审核？">撤销自动结论</button></form>{% endif %}</section>
+<section class="panel padded"><h2>固定保护规则</h2><div class="steps"><div><b>来源变化</b><p>说明改变、入口消失或仓库改名时转为待复核。暂时不可读时保留历史证据。</p></div><div><b>外部链接</b><p>Discord、Telegram 等项目入口仅作为候选，不因匹配到域名就通过审核。</p></div><div><b>30 天复核</b><p>到期需要重新确认。重复读取相同来源不会延长人工核验期限。</p></div></div></section>
+<section class="panel padded"><div class="between"><h2>近期审核记录</h2><small>最近 25 条</small></div>{% for log in logs %}<article class="link-row"><div class="link-info"><a href="{% url 'project' log.link.project_id %}#links">{{ log.link.project }} · {{ log.link.label }}</a><p>{{ log.purpose }}</p></div><small>{{ log.rule|default:log.reviewer.username }} · {{ log.created_at|date:'m-d H:i' }} UTC</small></article>{% empty %}<p>还没有审核记录。</p>{% endfor %}</section>
+{% endblock %}

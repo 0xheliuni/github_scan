@@ -1,0 +1,4 @@
+ctranslate2==4.9.4
+numpy==2.5.4
+PyYAML==6.0.5
+sentencepiece==0.2.3

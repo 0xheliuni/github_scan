@@ -1,0 +1,5 @@
+{% extends 'directory/base.html' %}{% load ui %}
+{% block subtitle %}模板仅本人可用。请勿保存个人联系方式或令牌。{% endblock %}
+{% block actions %}<a class="btn" href="{% url 'inbox' %}">{% icon 'back' %} 消息中心</a>{% endblock %}
+{% block content %}<section class="panel padded"><h2>新建模板</h2><form class="stack" method="post">{% csrf_token %}<label>模板名称<input name="name" required maxlength="64"></label><label>消息内容<textarea name="body" maxlength="2000" required rows="4"></textarea></label><div><button class="primary">保存模板</button></div></form></section>
+<section class="panel padded"><div class="between"><h2>我的模板</h2></div>{% for item in entries %}<div class="link-row"><div class="link-info"><b>{{ item.name }}</b><p>{{ item.text|linebreaksbr }}{% translation item.text private=True %}</p></div><form method="post" data-confirm="删除此模板？已保存的草稿不受影响。">{% csrf_token %}<button name="delete" value="{{ item.pk }}">删除</button></form></div>{% empty %}<p>暂无模板。</p>{% endfor %}</section>{% endblock %}

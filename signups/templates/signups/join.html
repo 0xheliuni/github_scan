@@ -44,6 +44,7 @@
             <div><label>Region code (optional) {{ form.region }}</label>{{ form.region.errors }}</div>
             <div><label>Language {{ form.language }}</label>{{ form.language.errors }}</div>
           </div>
+          <label>Time zone (optional) {{ form.time_zone }}</label>{{ form.time_zone.errors }}
           <h2>Contact preference</h2>
           <label>Preferred channel {{ form.channel }}</label>{{ form.channel.errors }}
           <p id="inbox" class="muted">Come back to this page for your invitation. Your address stays private.</p>
@@ -57,10 +58,13 @@
                 {% for url in preview %}<button class="pick" type="button" data-contact="{{ url }}">{{ url }}</button>{% empty %}<p>No social links found.</p>{% endfor %}
               {% endif %}
               <label class="check">{{ form.share }} Share this selected profile with the organizer for this campaign only after verification. They may retain it after viewing.</label>{{ form.share.errors }}
+              {% if form.bot.field.queryset %}<div id="app-fields"><label>Optional private bot {{ form.bot }}</label>{{ form.bot.errors }}
+              <label class="check">{{ form.bot_consent }} I request one private invitation through this app after I start the chat and link my username. No other campaigns.</label></div>{% endif %}
             </div>
           </div>
           <label class="check">{{ form.proof_consent }} I agree to verification of my submitted contribution.</label>{{ form.proof_consent.errors }}
           <label class="check">{{ form.contact_consent }} I agree to an invitation for this campaign via my selected channel.</label>{{ form.contact_consent.errors }}
+          {% if confirmations %}<label class="check" id="receipt">{{ form.request_receipt }} Also send one automatic registration confirmation to my inbox or verified email.</label>{% endif %}
           <button name="action" value="register">{% if registration %}Confirm new preferences{% else %}Register{% endif %}</button>
           {% if registration %}<a href="{{ campaign.get_absolute_url }}">Cancel</a>{% endif %}
         </form>
@@ -69,6 +73,8 @@
           <h2>Participation withdrawn</h2>
         {% elif registration.expires_at <= now or not campaign.is_open %}
           <h2>This registration has expired.</h2>
+        {% elif registration.contact_hold %}
+          <h2>Contact paused</h2><p>Your public preferences indicate that you do not want to receive this type of contact. You may withdraw or change your preferences.</p>
         {% elif registration.channel == 'email' and not registration.confirmed_at %}
           <h2>Verify your email</h2>
           <form method="post">{% csrf_token %}<button name="action" value="send_code">Send verification code</button></form>
@@ -76,7 +82,10 @@
         {% elif reference %}
           <h2>Verify your {{ registration.get_channel_display }} account</h2>
           <p class="note">Signup reference <strong class="reference">{{ reference }}</strong></p>
-          {% if demo %}
+          {% if registration.bot_id %}
+            <p>Start a private chat with {{ registration.bot.name }} ({{ registration.bot.identity }}). Send this command, then refresh this page:</p>
+            <p class="note">{% if registration.channel == 'telegram' %}/start {{ registration.pk }}_{{ reference }}{% else %}/bind code:{{ registration.pk }}_{{ reference }}{% endif %}</p>
+          {% elif demo %}
             <p>Copy this reference into the <a href="{% url 'campaign' campaign.pk %}" target="_blank" rel="noopener noreferrer">operator view</a> for signup #{{ registration.pk }}. Enter the same demo username or URL there to simulate the sender. Do not send a real message.</p>
           {% else %}
             <p>From your submitted {{ registration.get_channel_display }} account, privately send this reference and signup number #{{ registration.pk }} to the organizer's official account listed in the original invitation.</p>
@@ -89,10 +98,13 @@
           <h2>Registration confirmed</h2>
           <p class="note">{{ registration.project }} · {{ registration.get_channel_display }}</p>
           <h2>Private inbox</h2>
+          {% if registration.bot_id %}<p class="muted">Private chat commands for this signup: {% if registration.channel == 'telegram' %}<code>/reply {{ registration.pk }} Your reply</code> or <code>/stop {{ registration.pk }}</code>{% else %}<code>/reply signup:{{ registration.pk }} text:Your reply</code> or <code>/stop signup:{{ registration.pk }}</code>{% endif %}. Only explicit commands are processed, not normal chat messages. One reply per invitation.</p>{% endif %}
+          {% if receipt %}<p class="note">{{ receipt.body }}</p>{% endif %}
           {% if registration.invitation %}
             <blockquote>{{ registration.invitation.message|linebreaksbr }}</blockquote>
             {% if registration.invitation.replied_at %}<strong>Your reply</strong><p>{{ registration.invitation.reply|linebreaksbr }}</p>
             {% else %}<form method="post">{% csrf_token %}<label>Your reply<textarea name="reply" required maxlength="2000" rows="4"></textarea></label><button name="action" value="reply">Send reply</button></form>{% endif %}
+          {% elif registration.bot_id %}<p>Private chat linked. You may withdraw at any time.</p>
           {% elif registration.is_social %}<p>Your social account is verified. You'll see a notice here when the organizer views it.</p>
           {% else %}<p>No invitations yet. Return to this page to check for updates.</p>{% endif %}
         {% else %}
@@ -125,6 +137,9 @@
       document.getElementById("contact").hidden = inbox;
       document.getElementById("mail").hidden = !email;
       document.getElementById("social").hidden = inbox || email;
+      const apps=document.getElementById('app-fields');
+      if(apps){apps.hidden=!['telegram','discord'].includes(choice.value);apps.querySelectorAll('select,input').forEach(el=>el.disabled=apps.hidden)}
+      const receipt=document.getElementById('receipt');if(receipt)receipt.hidden=!inbox&&!email;
     };
     choice.onchange = render;
     document.querySelectorAll("[data-contact]").forEach(item => {

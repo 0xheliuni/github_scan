@@ -1,6 +1,6 @@
 {% extends 'directory/base.html' %}{% load ui %}
-{% block subtitle %}{{ p.description|default:"暂无简介" }}{% endblock %}
-{% block actions %}{% include 'directory/bookmark.html' with detail=True %}<a class="btn" target="_blank" rel="noopener noreferrer" href="{{ p.github }}">GitHub {% icon 'external' %}</a><a class="btn primary" target="_blank" rel="noopener noreferrer" href="{{ p.github }}/graphs/contributors">{% icon 'users' %}查看贡献者 {% icon 'external' %}</a>{% endblock %}
+{% block subtitle %}{{ p.description|default:"暂无简介" }}{% translation p.description %}{% endblock %}
+{% block actions %}{% include 'directory/bookmark.html' with detail=True %}<a class="btn" target="_blank" rel="noopener noreferrer" href="{{ p.github }}">GitHub {% icon 'external' %}</a>{% if p.sample %}<a class="btn primary" target="_blank" rel="noopener noreferrer" href="{{ p.github }}/graphs/contributors">{% icon 'users' %}GitHub 贡献者 {% icon 'external' %}</a>{% else %}<a class="btn primary" href="{% url 'contributors' p.id %}">{% icon 'users' %}查看贡献者</a>{% endif %}{% endblock %}
 {% block content %}
 <div class="split">
 <section class="panel padded">
@@ -20,18 +20,17 @@
 {% for link in links %}{% include "directory/link.html" with detail=True %}{% empty %}<div class="empty">还没有社区入口。可根据项目官网或 README 手动补录。</div>{% endfor %}
 </section>
 <section class="panel padded">
-<h2>贡献者与关联项目</h2>
-<p>点击「查看贡献者」前往 GitHub 原页，选择一位贡献者查看本人公开的合作说明。</p>
-<div class="steps">
-<div><b>01　个人主页</b><p>查看个人 README 和本人指定的 Contact、Work with me 页面，区分一般展示与明确的合作邀请。</p></div>
-<div><b>02　自建项目</b><p>按本人指定的事项查看合作入口。项目的支持邮箱、论坛和社群仍归项目所有。</p></div>
-<div><b>03　其他参与项目</b><p>在对应项目下补录官方社区。项目参与关系不表示成员接受个人邀请。</p></div></div>
-<a href="/campaigns/">管理主动报名的贡献者 {% icon 'arrow' %}</a></section>
+<div class="between"><h2>贡献者与关联项目</h2>{% if not p.sample %}<a href="{{ p.github }}/graphs/contributors" target="_blank" rel="noopener noreferrer">GitHub 贡献统计 {% icon 'external' %}</a>{% endif %}</div>
+{% if p.sample %}<p>本地示例不读取真实贡献者资料。请同步一个公开项目后查看。</p>
+{% else %}<p>选择贡献者，查看公开主页、个人 README、交流渠道和参与过的项目。</p>
+<div class="inline wrap-gap"><a class="btn" href="{% url 'contributors' p.id %}">{% icon 'users' %}浏览贡献者 {% icon 'arrow' %}</a><a href="/campaigns/">管理主动报名的贡献者</a></div>{% endif %}
+</section>
 <dialog id="new-link"><div class="dialog-content"><div class="between"><h2>补录项目公共入口</h2><button class="bare" data-close>{% icon 'x' %}</button></div>
 <form method="post" class="stack" action="{% url 'add_link' p.id %}">{% csrf_token %}
 <label>平台<select name="platform">{% for k,v in platforms.items %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
 <label>类型<select name="kind">{% for k,v in kinds.items %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
-<label>入口链接<input name="url" type="url" pattern="https://.+" placeholder="https://" required maxlength="500"></label>
+<label><span data-channel-label>入口链接</span><input name="url" type="url" pattern="https://.+" placeholder="https://" required maxlength="500"></label>
+<small data-team-note hidden>仅限官网明确标明用于合作的团队邮箱；请填写对应的同域官网来源。不可录入私人账号、技术支持或安全报告邮箱。</small>
 <label>原始来源页<input name="source_url" type="url" pattern="https://.+" value="{{ p.github }}#readme" required maxlength="500"></label>
 <label>适用事项<input name="purpose" placeholder="例如 技术交流" required maxlength="160"></label>
 <label class="choice"><input name="project_channel" type="checkbox" required>我确认这是 {{ p.full_name }} 的公共入口，不是个人账号。</label>

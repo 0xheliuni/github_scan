@@ -1,5 +1,6 @@
 {% extends 'directory/base.html' %}{% load ui %}
-{% block subtitle %}{{ c.purpose }}{% endblock %}
+{% block title_translation %}{% translation c.title %}{% endblock %}
+{% block subtitle %}{{ c.purpose }}{% translation c.purpose %}{% endblock %}
 {% block actions %}<a class="btn" href="{{ c.get_absolute_url }}" target="_blank">英文报名页 {% icon 'external' %}</a><button class="primary" data-copy="{{ c.get_absolute_url }}">{% icon 'copy' %}复制链接</button>{% endblock %}
 {% block content %}
 <div class="panel padded">
@@ -21,11 +22,11 @@
 <select name="channel" data-auto aria-label="联系方式"><option value="">全部渠道</option>{% for key,value in channels.items %}<option value="{{ key }}" {% if request.GET.channel == key %}selected{% endif %}>{{ value }}</option>{% endfor %}</select>
 </form>
 {% for r in rows %}<article class="link-row"><div class="link-info">
-<div class="tags"><b>报名 #{{ r.id }}</b><span>{{ r.project.full_name }}</span><span class="tag approved">已核验</span></div>
+<div class="tags"><b>报名 #{{ r.id }}</b><span>{{ r.project.full_name }}</span><span class="tag approved">已核验</span><a href="{% url 'compose' r.pk %}">消息与草稿 {% icon 'arrow' %}</a></div>
 <div class="line">{{ r.region|default:"地区未知" }} · {{ r.language }} · {% if r.channel == "inbox" %}站内信{% elif r.channel == "email" %}邮件 + 站内信{% else %}{{ r.get_channel_display }}{% endif %}{% if not r.project.sample %}<a href="{{ r.proof_url }}" target="_blank" rel="noreferrer">贡献凭证 {% icon 'external' %}</a>{% endif %}</div>
-{% if r.invitation %}{% if not r.is_social %}<p>已邀请：{{ r.invitation.message }}</p>{% endif %}{% if r.invitation.replied_at %}<p>回复：{{ r.invitation.reply }}</p>{% endif %}{% endif %}
+{% if r.invitation %}{% if not r.disclosed_at %}<p>已邀请：{{ r.invitation.message }}{% translation r.invitation.message private=True %}</p>{% endif %}{% if r.invitation.replied_at %}<p>回复：{{ r.invitation.reply }}{% translation r.invitation.reply private=True %}</p>{% endif %}{% endif %}
 </div>
-{% if r.invitation %}<span class="tag">{{ r.invitation.sent_at|date:"Y-m-d H:i" }} UTC {% if r.is_social %}已查看{% else %}已邀请{% endif %}</span>{% elif r.is_social %}
+{% if r.invitation %}<span class="tag">{{ r.invitation.sent_at|date:"Y-m-d H:i" }} UTC {% if r.disclosed_at %}已查看{% else %}已邀请{% endif %}</span>{% elif r.bot_id %}<a class="btn" href="{% url 'compose' r.pk %}">查看私信渠道</a>{% elif r.is_social %}
 <form method="post" action="{% url 'reveal_social' r.pk %}" data-confirm="仅可查看一次。请确认此操作仅用于本次活动，且遵守报名人的联系偏好。">{% csrf_token %}<button name="confirm" value="yes">单次查看账号</button></form>
 {% else %}
 <button data-open="send-{{ r.id }}">发起邀请 {% icon 'arrow' %}</button>

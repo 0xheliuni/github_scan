@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ title }} · RepoAtlas</title>
-<link rel="stylesheet" href="{% static 'atlas.css' %}"><script defer src="{% static 'atlas.js' %}"></script></head>
+<link rel="stylesheet" href="{% static 'atlas.css' %}?v=contacts1"><script defer src="{% static 'atlas.js' %}?v=contacts1"></script></head>
 <body><button aria-label="收起菜单" id="overlay"></button>
 <aside>
 <a class="brand" href="/"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#5952dc"/><path d="M6 12 16 6 26 12 16 18Z" fill="#fff"/><path d="M6 17 16 23 26 17M6 21 16 27 26 21" fill="none" stroke="#dddafe" stroke-width="2" stroke-linejoin="round"/></svg>RepoAtlas</a>
@@ -13,8 +13,12 @@
 <h4>社区运营</h4>
 <a href="{% url 'reviews' %}" {% if section == 'reviews' %}aria-current="page"{% endif %}>{% icon 'link' %}入口审核{% if pending %}<span class="count">{{ pending }}</span>{% endif %}</a>
 <a href="{% url 'campaigns' %}" {% if section == 'campaigns' %}aria-current="page"{% endif %}>{% icon 'users' %}合作活动</a>
-<h4>数据管理</h4>
+<a href="/messages/" {% if section == 'messages' %}aria-current="page"{% endif %}>{% icon 'mail' %}消息中心</a>
+<h4>自动化管理</h4>
 <a href="{% url 'jobs' %}" {% if section == 'jobs' %}aria-current="page"{% endif %}>{% icon 'sync' %}同步任务{% if busy %}<span class="count">{{ busy }}</span>{% endif %}</a>
+<a href="{% url 'plans' %}" {% if section == 'plans' %}aria-current="page"{% endif %}>{% icon 'clock' %}定时计划</a>
+<a href="{% url 'rules' %}" {% if section == 'rules' %}aria-current="page"{% endif %}>{% icon 'check' %}审核规则</a>
+<a href="{% url 'settings' %}" {% if section == 'settings' %}aria-current="page"{% endif %}>{% icon 'settings' %}系统设置</a>
 </nav>
 <div class="operator"><span class="avatar">{{ request.operator.username|first|upper }}</span>
 <div><b>{% if demo %}本地演示{% else %}{{ request.operator.username }}{% endif %}</b><small>运营工作区</small></div>
@@ -27,7 +31,7 @@
 </header>
 <main>
 {% for message in messages %}<div class="notice {{ message.tags }}" role="status">{{ message }}</div>{% endfor %}
-<div class="intro"><div><h1>{{ title }}</h1><p>{% block subtitle %}{% endblock %}</p></div>
+<div class="intro"><div><h1>{{ title }}</h1>{% block title_translation %}{% endblock %}<p>{% block subtitle %}{% endblock %}</p></div>
 <div class="actions">{% block actions %}{% endblock %}</div></div>
 {% block content %}{% endblock %}
 </main></div>

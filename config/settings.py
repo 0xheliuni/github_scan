@@ -120,6 +120,15 @@ if os.getenv("POSTGRES_DB") and not DEMO_MODE:
         "PORT": os.getenv("POSTGRES_PORT", "5432"),
     }
 
+# A page of 100 people may have 4–5 small, separate projections each. Keep
+# the ten-minute entries in this process only, alongside translation results.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "OPTIONS": {"MAX_ENTRIES": 1024},
+    }
+}
+
 # Password validation
 # https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
 
@@ -160,6 +169,11 @@ WHITENOISE_USE_FINDERS = not os.getenv("POSTGRES_DB") or DEMO_MODE
 LOGIN_URL = "/admin/login/"
 X_FRAME_OPTIONS = "DENY"
 SECURE_REFERRER_POLICY = "same-origin"
+if os.getenv("TRUST_HTTPS_PROXY") == "1" and not DEMO_MODE:
+    # Only enable behind a trusted reverse proxy that overwrites the incoming header.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

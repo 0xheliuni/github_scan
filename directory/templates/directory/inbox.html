@@ -1,0 +1,19 @@
+{% extends 'directory/base.html' %}{% load ui %}
+{% block subtitle %}仅显示你负责的活动中，贡献与渠道已核验、授权仍有效的报名。{% endblock %}
+{% block actions %}<a class="btn" href="{% url 'templates' %}">{% icon 'copy' %} 消息模板</a><a class="btn" href="{% url 'accounts' %}">{% icon 'settings' %} 发送账号</a>{% endblock %}
+{% block content %}
+{% if paused %}<p class="notice error">当前已暂停发送，仍可保存草稿。</p>{% endif %}
+<section class="panel">
+<div class="tabline"><div class="tabs">{% for key,title in tabs.items %}<a class="{% if key == state %}on{% endif %}" href="{% querystring state=key page=None %}">{{ title }}</a>{% endfor %}</div></div>
+<form class="filters"><input type="hidden" name="state" value="{{ state }}"><label class="search">{% icon 'search' %}<input type="search" name="q" aria-label="搜索报名" value="{{ request.GET.q }}" placeholder="报名编号、项目、地区或语言"></label>
+<select name="campaign" aria-label="活动" data-auto><option value="">全部活动</option>{% for c in campaigns %}<option value="{{ c.pk }}" {% if request.GET.campaign == c.pk|stringformat:'s' %}selected{% endif %}>{{ c.title }}</option>{% endfor %}</select>
+<select name="channel" aria-label="渠道" data-auto><option value="">全部渠道</option>{% for key,choice in channels %}<option value="{{ key }}" {% if request.GET.channel == key %}selected{% endif %}>{{ choice }}</option>{% endfor %}</select><button>搜索</button></form>
+<div class="inset">
+{% for item in rows %}
+{% if state == 'contacts' or state == 'threads' %}<article class="link-row"><div class="link-info"><div class="tags"><b>报名 #{{ item.pk }} · {{ item.campaign.title }}</b><span class="tag tag-discord">{{ item.get_channel_display }}</span>{% if item.disclosed_at %}<span class="tag">已单次查看</span>{% elif item.invitation.replied_at %}<span class="tag approved">已回复</span>{% elif item.invitation %}<span class="tag">已邀请</span>{% elif item.can_message %}<span class="tag approved">可发送</span>{% else %}<span class="tag">不可代发</span>{% endif %}</div>
+<p>{{ item.project }} · {{ item.region|default:'地区未知' }} · {{ item.language }}{% if item.time_zone %} · {{ item.time_zone }}{% endif %}</p>
+{% if state == 'threads' %}<p>{{ item.invitation.reply|default:item.invitation.message|truncatechars:200 }}</p>{% endif %}</div><a class="btn" href="{% url 'compose' item.pk %}">{% if item.can_message and not item.invitation %}写消息{% else %}查看详情{% endif %} {% icon 'arrow' %}</a></article>
+{% else %}<article class="link-row"><div class="link-info"><div class="tags"><b>报名 #{{ item.registration_id }} · {{ item.registration.campaign.title }}</b><span class="tag {{ item.state }}">{{ item.get_state_display }}</span> {{ item.get_purpose_display }}</div><p>{{ item.body|truncatechars:160 }}</p><small>{{ item.registration.get_channel_display }} · {{ item.run_at|date:'m-d H:i' }} UTC · {{ item.reason }}</small></div><a class="btn" href="{% url 'compose' item.registration_id %}">{% if item.state == 'draft' %}审核草稿{% else %}查看详情{% endif %}</a></article>{% endif %}
+{% empty %}<div class="empty">{% icon 'mail' %}<h3>暂无匹配记录</h3>{% if state == 'contacts' %}参与者在<a href="{% url 'campaigns' %}">合作活动</a>报名并完成核验后会显示在这里。{% endif %}</div>{% endfor %}
+</div>{% include 'directory/pager.html' %}</section>
+{% endblock %}

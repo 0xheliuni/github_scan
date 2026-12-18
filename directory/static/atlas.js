@@ -41,3 +41,179 @@ all('.sync-form').forEach(form=>{
 if(document.querySelector('[data-busy]'))setTimeout(()=>{
   if(!document.querySelector('dialog[open]'))location.reload();
 },4000);
+async function contactCheck(endpoint, scope, page = 1, auto = false) {
+  const url = new URL(endpoint, location.href);
+  url.searchParams.set('repo_page', page);
+  const response = await fetch(url, {
+    method: 'POST', mode: 'same-origin', redirect: 'error',
+    body: new URLSearchParams({scope, auto: auto ? '1' : '0'}),
+    headers: {'X-CSRFToken': $('#new-sync [name=csrfmiddlewaretoken]').value}
+  });
+  if (!response.ok) throw new Error('Check failed');
+  const result = await response.json();
+  if (result.quota) $('[data-quota]').textContent = 'GitHub API 上次剩余 ' + result.quota;
+  return result;
+}
+const personFilter = $('[data-find-person]');
+if (personFilter) {
+  const people = all('[data-login]'), choice = $('[data-contact-filter]');
+  const button = $('[data-check-people]'), note = $('[data-check-note]');
+  let running = false, stop = false;
+  const byName = () => {
+    const term = personFilter.value.trim().toLowerCase().replace(/^@/, '');
+    return people.filter(row => row.dataset.login.toLowerCase().includes(term));
+  };
+  const pending = () => byName().filter(row => row.dataset.state === 'unknown');
+  function filterPeople() {
+    const matches = new Set(byName());
+    for (const row of people) row.hidden = !matches.has(row) || !!choice.value && choice.value !== row.dataset.state;
+    const visible = people.filter(row => !row.hidden).length;
+    const left = pending().length;
+    $('[data-matched]').textContent = `匹配 ${visible} 人 · 待检查 ${left} 人`;
+    const empty = $('[data-no-people]');
+    empty.hidden = !!visible;
+    empty.textContent = running ? '正在检查公开资料，结果会逐个显示…' : left && choice.value ?
+      '已检查的账号中暂无匹配项，可继续检查。' : '本页未找到匹配账号，试试其他条件或翻页。';
+    button.disabled = running ? stop : !left;
+    $('span', button).textContent = running ? (stop ? '正在暂停…' : '暂停检查') :
+      left ? `检查 ${Math.min(10, left)} 人` : '检查完成';
+  }
+  async function checkPeople() {
+    if (running) { stop = true; filterPeople(); return; }
+    const queue = pending().slice(0, 10);
+    if (!queue.length) return;
+    running = true; stop = false; filterPeople();
+    let error = '';
+    try {
+      for (const [i, row] of queue.entries()) {
+        if (stop) break;
+        note.textContent = `正在检查 @${row.dataset.login} · ${i+1}/${queue.length}`;
+        const data = await contactCheck(row.dataset.check, 'profile');
+        if (data.state) {
+          row.dataset.state = data.state;
+          $('[data-contact-badge]', row).textContent = data.badge;
+        }
+        filterPeople();
+        if (data.error) error = data.error;
+        if (data.paused) break;
+      }
+    } catch {
+      error = '检查中断，请刷新页面后重试。';
+    } finally {
+      running = false;
+      note.textContent = error || (stop ? '已暂停。' : pending().length ? '本批检查完成，可继续检查。' : '检查完成。');
+      filterPeople();
+    }
+  }
+  personFilter.addEventListener('input', () => { stop = running; filterPeople(); });
+  choice.addEventListener('change', () => {
+    const update = href => {
+      const url = new URL(href, location.href);
+      if (choice.value) url.searchParams.set('contact', choice.value);
+      else url.searchParams.delete('contact');
+      return url.href;
+    };
+    history.replaceState(null, '', update(location.href));
+    for (const a of [...people, ...all('[data-roster-page]')]) a.href = update(a.href);
+    note.textContent = '';
+    filterPeople();
+    if (!running && ['found','none'].includes(choice.value)) checkPeople();
+  });
+  button.addEventListener('click', checkPeople);
+  window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); else filterPeople(); });
+  filterPeople();
+  if (['found','none'].includes(choice.value) && pending().length === people.length) checkPeople();
+}
+const scanPanel = $('[data-project-check]');
+if (scanPanel) {
+  const button = $('[data-check-projects]'), note = $('[data-scan-note]'), results = $('[data-results]');
+  const sources = all('[data-scope]', scanPanel).map(row => ({row, done: false}));
+  let scanning = false, stop = false;
+  async function scanProjects(auto) {
+    if (scanning) { stop = true; button.disabled = true; $('span', button).textContent = '正在暂停…'; return; }
+    scanning = true; stop = false;
+    $('span', button).textContent = '暂停检查';
+    note.textContent = '正在核对项目来源…';
+    const errors = new Set();
+    const queue = sources.filter(src => !src.done);
+    // Round-robin: neither source has to wait for a full page of the other.
+    try {
+      for (const src of queue) src.steps = 0;
+      while (!stop && queue.length) {
+        const src = queue.shift(), row = src.row, label = $('b', row);
+        label.textContent = '检查中…';
+        const data = await contactCheck(scanPanel.dataset.projectCheck, row.dataset.scope, row.dataset.page, auto);
+        if (data.html != null) results.innerHTML = data.html;
+        if (data.state === 'hold') {
+          results.replaceChildren();
+          errors.add('本人已说明请勿联系，已停止检查。');
+          button.hidden = true;
+          label.textContent = '已停止'; break;
+        }
+        if (data.error) errors.add(data.error);
+        if (data.checked == null) label.textContent = '未完成';
+        else {
+          src.done = data.checked === data.total && !data.error;
+          label.textContent = `${data.checked}/${data.total}` + (data.more ? ' · 还有下一页' : '');
+          if (!data.error && !src.done && ++src.steps < 3 && (!auto || data.checked < 3)) queue.push(src);
+        }
+        if (data.paused) break;
+      }
+    } catch {
+      errors.add('检查中断，请重试。');
+    } finally {
+      scanning = false;
+      const done = sources.every(src => src.done);
+      button.disabled = done;
+      $('span', button).textContent = done ? '本页已查完' : errors.size ? '重新检查' : '继续检查';
+      note.textContent = [...errors].join('；') || (stop ? '已暂停。' : done ?
+        (results.childElementCount ? '本页检查完成，已与公开主页去重。' : '本页未发现额外的个人社交链接。') :
+        '还有仓库未检查，可继续检查下一批。');
+    }
+  }
+  button.addEventListener('click', () => scanProjects(false));
+  if (!scanPanel.hasAttribute('data-paused')) scanProjects(true);
+}
+all('[data-ask]').forEach(b=>b.addEventListener('click',e=>{if(!confirm(b.dataset.ask)) e.preventDefault()}));
+const planForm=$('[data-plan]');
+if(planForm){
+  const fields=planForm.elements;
+  const refresh=()=>{
+    const discovery=fields.mode.value==='topic', daily=fields.cadence.value==='daily';
+    all('[data-discovery]',planForm).forEach(el=>el.hidden=!discovery);
+    $('[data-at]',planForm).hidden=!daily;
+    $('[data-every]',planForm).hidden=daily;
+    all('[data-discovery], [data-at], [data-every]',planForm).forEach(group=>all('input',group).forEach(input=>input.disabled=group.hidden));
+    const max=Math.min(1000,Math.max(1,Number(fields.limit.value)));
+    const perNew=fields.readmes.checked?2:1;
+    const estimate=discovery?`${Math.ceil(max/100)} Search + ${Math.min(max,Number(fields.daily_limit.value))*perNew} Core`:`${max*(fields.mode.value==='sources'?2:1)} Core`;
+    $('[data-estimate]',planForm).textContent=`每轮参考用量：${estimate}。按整页结果、无重复估算，不含查询拆分和重试。`;
+  };
+  planForm.addEventListener('input',refresh);refresh();
+}
+$('[data-template]')?.addEventListener('change',event=>{
+  const select=event.target, body=select.form.elements.body;
+  if(select.value && (!body.value || confirm('用模板替换当前内容？'))) body.value=$('#tpl-'+select.value).content.textContent;
+});
+const acc=$('[data-account]');
+if(acc){
+  const change=()=>{
+    const type=acc.elements.channel.value;
+    $('[data-identity]',acc).textContent={email:'SMTP 发件邮箱',telegram:'Bot 用户名',discord:'Application ID'}[type];
+    $('[data-verifier]',acc).textContent=type==='discord'?'应用公钥（64 位十六进制）':'Webhook secret_token（32–128 位）';
+    all('[data-token]',acc).forEach(label=>{label.hidden=type==='email';$('input',label).disabled=label.hidden;});
+  };
+  acc.elements.channel.addEventListener('change',change); change();
+}
+const linkForm=$('#new-link form');
+if(linkForm){
+  const update=()=>{
+    const el=linkForm.elements.url, team=linkForm.elements.platform.value==='team_email';
+    el.type=team?'email':'url'; el.pattern=team?'.+@.+':'https://.+';
+    el.placeholder=team?'partnerships@example.org':'https://';
+    $('[data-team-note]',linkForm).hidden=!team;
+    $('[data-channel-label]',linkForm).textContent=team?'团队合作邮箱':'入口链接';
+    if(team) linkForm.elements.kind.value='form';
+  };
+  linkForm.elements.platform.addEventListener('change',update);update();
+}

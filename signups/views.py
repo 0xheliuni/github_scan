@@ -10,7 +10,10 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods
 
+from directory.models import Workspace
+
 from . import github
+from .delivery import cancel_pending
 from .forms import SignupForm
 from .models import Campaign, Invitation, Member, Registration
 from .services import confirm_code, issue_code, register, seal, social_reference, unseal
@@ -59,14 +62,16 @@ def _account_action(request, member, campaign, action):
     if action == "stop":
         member.do_not_contact = True
         member.save(update_fields=["do_not_contact"])
+        cancel_pending(member.registrations.all())
         member.registrations.filter(revoked_at=None).update(
-            revoked_at=timezone.now(), encrypted_value=""
+            revoked_at=timezone.now(), encrypted_value="", encrypted_chat=""
         )
         return
     reg = get_object_or_404(Registration.objects.select_for_update(), member=member, campaign=campaign)
     if action == "withdraw":
-        reg.revoked_at, reg.encrypted_value = timezone.now(), ""
-        reg.save(update_fields=["revoked_at", "encrypted_value"])
+        cancel_pending(member.registrations.filter(pk=reg.pk))
+        reg.revoked_at, reg.encrypted_value, reg.encrypted_chat = timezone.now(), "", ""
+        reg.save(update_fields=["revoked_at", "encrypted_value", "encrypted_chat"])
     elif (
         action in ("send_code", "confirm_code")
         and reg.channel == "email"
@@ -120,6 +125,7 @@ def join(request, slug):
         raise PermissionDenied
 
     form = None
+    confirmations = Workspace.current().confirmations
     preview = None
     can_edit = (
         member
@@ -135,7 +141,15 @@ def join(request, slug):
         if can_edit and (editing or not reg):
             form = SignupForm(campaign, request.POST if action == "register" else None)
             if action == "preview":
-                for name in ("project", "proof_url", "region", "language", "channel", "contact"):
+                for name in (
+                    "project",
+                    "proof_url",
+                    "region",
+                    "language",
+                    "channel",
+                    "contact",
+                    "time_zone",
+                ):
                     if name in request.POST:
                         form.initial[name] = request.POST[name]
                 if form.initial.get("channel") in (None, "inbox", "email"):
@@ -146,6 +160,8 @@ def join(request, slug):
                     preview = github.my_socials(unseal(request.session.get("signup_token", ""), ttl=900))
             if action == "register" and form.is_valid():
                 values = form.cleaned_data
+                if not confirmations:
+                    values["request_receipt"] = False
                 github.verify_pr(values["project"], member.github_id, values["proof_url"])
                 register(member, campaign, values)
                 request.session.pop("signup_token", None)
@@ -170,6 +186,11 @@ def join(request, slug):
             "can_edit": can_edit,
             "preview": preview,
             "reference": reference,
+            "confirmations": confirmations,
+            "receipt": reg
+            and reg.deliveries.filter(
+                state="sent", purpose="receipt", consent_at=reg.consent_at
+            ).first(),
             "now": timezone.now(),
         },
     )
