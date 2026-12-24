@@ -3,9 +3,12 @@
 {% block actions %}<a href="{% url 'inbox' %}" class="btn">{% icon 'back' %}消息中心</a><a href="{% url 'campaign' r.campaign_id %}" class="btn">查看活动</a>{% endblock %}
 {% block content %}
 <section class="panel padded"><div class="between"><h2>{{ r.project.full_name }}</h2><span class="tag approved">本次活动已授权</span></div>
-<div class="line">{{ r.get_channel_display }} {% if r.bot_id %} · {{ r.bot.name }}{% endif %} · {{ r.region|default:'地区未知' }} · {{ r.language }} · {{ r.time_zone|default:'未填时区' }} · 截至 {{ r.expires_at|date:'Y-m-d H:i' }} UTC</div>
+<div class="line">{{ channel_label }} {% if r.bot_id %} · {{ r.bot.name }}{% endif %} · {{ r.region|default:'地区未知' }} · {{ r.language }} · {{ r.time_zone|default:'未填时区' }} · 截至 {{ r.expires_at|date:'Y-m-d H:i' }} UTC</div>
 <p>报名人本人填写并核验。{% if r.channel == 'email' %}邮箱已加密保存，发信时无需查看地址。{% endif %}每次报名只允许一次合作邀请。</p>
-{% if r.disclosed_at %}<p>已按授权单次查看社交账号，未发送私信。</p>{% elif not r.can_message %}<p>该渠道未绑定可用的私聊应用，不能代发消息。请在活动内查看授权范围。</p>{% endif %}</section>
+{% if r.disclosed_at %}<p>已按授权单次查看账号，系统未代发私信。{% if contacted %}已记录站外联系。{% else %}如已在平台联系，请在下方登记。{% endif %}</p>
+{% elif not r.can_message and not r.bot_id %}<p>该渠道仅支持单次查看和人工联系，系统不会自动私信。点开前请先<a href="{% url 'accounts' %}?channel={{ channel }}">准备人工账号</a>。</p>
+<form method="post" class="wrap-gap" action="{% url 'reveal_social' r.pk %}" data-confirm="账号只显示一次，确认仅用于本次活动并遵守联系偏好？">{% csrf_token %}<button name="confirm" value="yes">单次查看账号</button></form>
+{% elif not r.can_message %}<p>绑定的私聊应用不可用，不能切换其他账号发送。</p>{% endif %}</section>
 {% if entry %}<section class="panel padded"><div class="between"><h2>邀请 · {{ entry.get_state_display }}</h2><small>{{ entry.run_at|date:'Y-m-d H:i' }} UTC</small></div><p>{{ entry.reason }}</p>
 {% if not r.invitation %}<div class="preferences wrap-gap"><p dir="auto">{{ entry.body|linebreaksbr }}{% translation entry.body private=True %}</p></div>{% endif %}
 {% if entry.state == 'ready' or entry.state == 'draft' %}<form method="post" action="{% url 'cancel_message' entry.pk %}" data-confirm="确定取消这条邀请？">{% csrf_token %}<button>取消{% if entry.state == 'draft' %}草稿{% else %}发送{% endif %}</button></form>{% endif %}</section>{% endif %}
@@ -14,11 +17,13 @@
 {% if editable %}<section class="panel padded"><div class="between"><h2>撰写邀请</h2><a href="{% url 'templates' %}">管理模板 {% icon 'arrow' %}</a></div>
 {% if paused %}<p class="notice error">当前暂停发送，可先保存草稿。</p>{% endif %}
 <form method="post" class="stack">{% csrf_token %}
-{% if templates %}<label>使用模板<select data-template><option value="">选择模板</option>{% for t in templates %}<option value="{{ t.pk }}">{{ t.name }}</option>{% endfor %}</select></label>{% for t in templates %}<template id="tpl-{{ t.pk }}">{{ t.text }}</template>{% endfor %}{% endif %}
-{% if r.channel == 'email' %}<label>发送账号<select name="sender"><option value="">系统 SMTP</option>{% for s in senders %}<option value="{{ s.pk }}" {% if s.pk == selected %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></label>{% endif %}
+<input type="hidden" name="grant" value="{{ r.consent_at.isoformat }}">
+{% include 'directory/template_picker.html' %}
+{% if r.channel == 'email' %}<label>发送账号<select name="sender"><option value="">系统 SMTP</option>{% for s in senders %}<option value="{{ s.pk }}" {% if s.pk == selected %}selected{% endif %}>{{ s.name }} · {{ s.identity }}</option>{% endfor %}</select></label><a href="{% url 'accounts' %}?channel=email">管理邮件发件身份 {% icon 'arrow' %}</a>{% endif %}
 {% if source %}<p>中文原稿：{{ source }}</p>{% endif %}
 <label>实际发送内容<textarea name="body" rows="7" required maxlength="2000" placeholder="可先填写中文并生成英文草稿，核对后再发送。">{{ body }}</textarea></label>
 <div class="inline"><button name="action" value="translate">中文转英文草稿</button><small>仅在本机翻译，生成后请检查姓名、链接和发送意图。</small></div>
 <label>定时发送（UTC，留空立即入队）<input type="datetime-local" name="run_at" value="{{ run_at }}"></label>
 <div class="inline"><button name="action" value="save">保存待审核草稿</button><button name="action" value="queue" class="primary" data-ask="确认提交这条合作邀请？发送后不可再次邀请。" {% if paused %}disabled{% endif %}>确认发送</button>{% if demo %}<small>仅演示，不会外发。</small>{% endif %}</div></form></section>{% endif %}
+{% include 'directory/contact_panel.html' %}
 {% endblock %}

@@ -5,7 +5,7 @@
 <h2>{{ row.get_channel_display }}</h2>
 <p style="font-size:18px;color:inherit" id="private-contact">{{ contact }}</p>
 <p>报名人仅授权本次活动使用。此页只显示一次，未向第三方平台发送任何消息。刷新或返回后该账号将被隐藏。</p>
-<div class="wrap-gap"><a class="btn" href="{% url 'campaign' row.campaign_id %}">返回活动</a></div>
+<div class="inline wrap-gap"><a class="btn primary" href="{% url 'compose' row.pk %}#timeline" target="_blank" rel="noopener">准备消息与记录联系</a><a class="btn" href="{% url 'campaign' row.campaign_id %}">返回活动</a></div>
 </section>
 <script>addEventListener("pagehide",()=>document.getElementById("private-contact").textContent="已隐藏");</script>
 {% endblock %}

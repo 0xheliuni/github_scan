@@ -74,7 +74,7 @@
         {% elif registration.expires_at <= now or not campaign.is_open %}
           <h2>This registration has expired.</h2>
         {% elif registration.contact_hold %}
-          <h2>Contact paused</h2><p>Your public preferences indicate that you do not want to receive this type of contact. You may withdraw or change your preferences.</p>
+          <h2>Contact paused</h2><p>Contact is paused for this registration. You may withdraw{% if can_edit %} or change your preferences{% endif %}.</p>
         {% elif registration.channel == 'email' and not registration.confirmed_at %}
           <h2>Verify your email</h2>
           <form method="post">{% csrf_token %}<button name="action" value="send_code">Send verification code</button></form>

@@ -1,0 +1,19 @@
+{% load ui %}
+<div class="contact-timeline">
+{% for event in events %}
+  <article class="event-row">
+    <div class="link-info">
+      <div class="tags"><b>{{ event.get_kind_display }}</b>{% if event.is_receipt %}<span class="tag">自动报名确认</span>{% endif %}<span class="tag tag-discord">{{ event.get_channel_display }}</span><small>{{ event.get_actor_display }} · {{ event.created_at|date:'Y-m-d H:i:s' }} UTC</small></div>
+      {% if detailed %}<p>{% if event.registration_id %}报名 #{{ event.registration_id }}{% else %}项目入口 #{{ event.link_id }}{% endif %} · {{ event.campaign.title }} · {{ event.project.full_name }}</p>{% endif %}
+      {% if event.account or event.template_name or event.reason %}<div class="line">{% if event.account %}<span>账号：{{ event.account }}</span>{% endif %}{% if event.template_name %}<span>模板：{{ event.template_name }}</span>{% endif %}{% if event.reason %}<span>{{ event.reason }}</span>{% endif %}</div>{% endif %}
+      {% if event.note %}<p class="event-note" dir="auto">{{ event.note|linebreaksbr }}</p>{% endif %}
+    </div>
+    {% if detailed %}
+      {% if event.current %}<a href="{% url 'compose' event.registration_id %}#timeline">沟通详情 {% icon 'arrow' %}</a>
+      {% elif event.registration_id %}<small>未核验或授权已失效</small>
+      {% elif event.available %}<a href="{% url 'community_contact' event.campaign_id event.link_id %}">联系详情 {% icon 'arrow' %}</a>
+      {% else %}<small>入口或活动已失效</small>{% endif %}
+    {% endif %}
+  </article>
+{% empty %}<div class="empty">{% icon 'history' %}<h3>暂无联系日志</h3>报名、保存草稿、确认发送或记录跟进后，事件会显示在这里。</div>{% endfor %}
+</div>

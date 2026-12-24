@@ -11,6 +11,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
+from .activity import record
 from .models import SOCIAL_KEYS, Campaign, Delivery, Invitation, Member, Registration
 
 
@@ -57,6 +58,7 @@ def issue_code(reg):
     return code if settings.DEMO_MODE else None
 
 
+@transaction.atomic
 def confirm_code(reg, code):
     key = f"otp:{reg.pk}"
     challenge = cache.get(key)
@@ -73,6 +75,7 @@ def confirm_code(reg, code):
         raise ValidationError("That verification code did not match.")
     reg.confirmed_at = timezone.now()
     reg.save(update_fields=["confirmed_at"])
+    record(reg, "confirmed")
     from .delivery import schedule_receipt
 
     schedule_receipt(reg)
@@ -81,6 +84,8 @@ def confirm_code(reg, code):
 
 @transaction.atomic
 def register(member, campaign, data):
+    from .delivery import cancel_pending, schedule_receipt
+
     member = Member.objects.select_for_update().get(pk=member.pk)
     current = Campaign.objects.select_for_update().get(pk=campaign.pk)
     if (
@@ -97,7 +102,9 @@ def register(member, campaign, data):
     if old:
         if old.deliveries.filter(state__in=["unknown", "sending"]).exists():
             raise ValidationError("A prior message is being checked. You may still withdraw.")
-        old.deliveries.filter(state__in=["draft", "ready", "cancelled", "failed"]).delete()
+        cancel_pending(Registration.objects.filter(pk=old.pk), "报名偏好已变更")
+        old.deliveries.filter(state__in=["cancelled", "failed"]).delete()
+        old.events.exclude(encrypted_note="").update(encrypted_note="")
     social = data["channel"] in SOCIAL_KEYS
     if social and (not data.get("share") or not data.get("contact")):
         raise ValidationError("To use this profile you must explicitly agree to share it.")
@@ -138,10 +145,33 @@ def register(member, campaign, data):
             "confirmed_at": now if data["channel"] == "inbox" else None,
         },
     )
-    from .delivery import schedule_receipt
-
+    record(reg, "registered", reason="报名偏好已更新" if old else "")
+    if reg.confirmed_at:
+        record(reg, "confirmed", "system")
     schedule_receipt(reg)
     return reg
+
+
+def withdraw(reg):
+    """Called inside the member + registration lock by the portal and bot commands."""
+    from .delivery import cancel_pending
+
+    if reg.revoked_at:
+        return
+    cancel_pending(Registration.objects.filter(pk=reg.pk), "报名人已撤回授权")
+    reg.revoked_at, reg.encrypted_value, reg.encrypted_chat = timezone.now(), "", ""
+    reg.save(update_fields=["revoked_at", "encrypted_value", "encrypted_chat"])
+    reg.events.exclude(encrypted_note="").update(encrypted_note="")
+    record(reg, "withdrawn")
+
+
+def accept_reply(reg, text, account="站内信"):
+    if not Invitation.objects.filter(registration=reg, replied_at=None).update(
+        reply=text, replied_at=timezone.now()
+    ):
+        return False
+    record(reg, "reply", account=account)
+    return True
 
 
 def _lock_registration(owner, registration_id):
@@ -187,6 +217,7 @@ def confirm_social(owner, registration_id, reference, observed):
         raise ValidationError("核验编号或发送者账号不匹配。请核对原始消息。")
     reg.confirmed_at = timezone.now()
     reg.save(update_fields=["confirmed_at"])
+    record(reg, "confirmed", "owner")
     return reg
 
 
@@ -214,6 +245,7 @@ def reveal_social(owner, registration_id):
             "No social message was sent by this app."
         ),
     )
+    record(reg, "disclosed", "owner", reason="仅查看，不代表已发送")
     return handle
 
 
@@ -241,4 +273,5 @@ def invite(owner, registration_id, message):
     if reg.channel == "email" and not settings.DEMO_MODE:
         if not _deliver("Your contributor invitation", item.message, unseal(reg.encrypted_value)):
             raise ValidationError("邮件投递失败。")
+    record(reg, "sent", "owner", account="系统 SMTP" if reg.channel == "email" else "站内信")
     return item

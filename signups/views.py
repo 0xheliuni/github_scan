@@ -13,10 +13,18 @@ from django.views.decorators.http import require_GET, require_http_methods
 from directory.models import Workspace
 
 from . import github
-from .delivery import cancel_pending
 from .forms import SignupForm
-from .models import Campaign, Invitation, Member, Registration
-from .services import confirm_code, issue_code, register, seal, social_reference, unseal
+from .models import Campaign, Member, Registration
+from .services import (
+    accept_reply,
+    confirm_code,
+    issue_code,
+    register,
+    seal,
+    social_reference,
+    unseal,
+    withdraw,
+)
 
 
 def _signin(request, github_id, token=""):
@@ -62,16 +70,12 @@ def _account_action(request, member, campaign, action):
     if action == "stop":
         member.do_not_contact = True
         member.save(update_fields=["do_not_contact"])
-        cancel_pending(member.registrations.all())
-        member.registrations.filter(revoked_at=None).update(
-            revoked_at=timezone.now(), encrypted_value="", encrypted_chat=""
-        )
+        for reg in member.registrations.select_for_update().filter(revoked_at=None):
+            withdraw(reg)
         return
     reg = get_object_or_404(Registration.objects.select_for_update(), member=member, campaign=campaign)
     if action == "withdraw":
-        cancel_pending(member.registrations.filter(pk=reg.pk))
-        reg.revoked_at, reg.encrypted_value, reg.encrypted_chat = timezone.now(), "", ""
-        reg.save(update_fields=["revoked_at", "encrypted_value", "encrypted_chat"])
+        withdraw(reg)
     elif (
         action in ("send_code", "confirm_code")
         and reg.channel == "email"
@@ -93,10 +97,7 @@ def _account_action(request, member, campaign, action):
         text = request.POST.get("reply", "").strip()
         if not 1 <= len(text) <= 2000:
             raise ValidationError("Please write a reply of up to 2,000 characters.")
-        updated = Invitation.objects.filter(registration=reg, replied_at=None).update(
-            reply=text, replied_at=timezone.now()
-        )
-        if not updated:
+        if not accept_reply(reg, text):
             raise ValidationError("This invitation has already been answered.")
     else:
         raise PermissionDenied
@@ -157,7 +158,9 @@ def join(request, slug):
                 if settings.DEMO_MODE:
                     preview = ["https://www.linkedin.com/in/demo-example", "https://example.org/demo"]
                 else:
-                    preview = github.my_socials(unseal(request.session.get("signup_token", ""), ttl=900))
+                    preview = github.my_socials(
+                        unseal(request.session.get("signup_token", ""), ttl=900)
+                    )
             if action == "register" and form.is_valid():
                 values = form.cleaned_data
                 if not confirmations:

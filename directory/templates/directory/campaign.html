@@ -1,7 +1,7 @@
 {% extends 'directory/base.html' %}{% load ui %}
 {% block title_translation %}{% translation c.title %}{% endblock %}
 {% block subtitle %}{{ c.purpose }}{% translation c.purpose %}{% endblock %}
-{% block actions %}<a class="btn" href="{{ c.get_absolute_url }}" target="_blank">英文报名页 {% icon 'external' %}</a><button class="primary" data-copy="{{ c.get_absolute_url }}">{% icon 'copy' %}复制链接</button>{% endblock %}
+{% block actions %}<a class="btn" href="{% url 'contact_log' %}?campaign={{ c.pk }}">{% icon 'history' %} 联系日志</a>{% if c.is_open %}<a class="btn" href="{% url 'start' %}?campaign={{ c.pk }}">{% icon 'connect' %} 建立联系</a>{% endif %}<a class="btn" href="{{ c.get_absolute_url }}" target="_blank">英文报名页 {% icon 'external' %}</a><button class="primary" data-copy="{{ c.get_absolute_url }}">{% icon 'copy' %}复制链接</button>{% endblock %}
 {% block content %}
 <div class="panel padded">
 <div class="between"><h2>{% if c.is_open %}报名中{% else %}已结束{% endif %} · 截止 {{ c.ends_at|date:"Y-m-d H:i" }} UTC</h2>
@@ -32,6 +32,8 @@
 <button data-open="send-{{ r.id }}">发起邀请 {% icon 'arrow' %}</button>
 <dialog id="send-{{ r.id }}"><div class="dialog-content"><div class="between"><h2>邀请报名人 #{{ r.id }}</h2><button class="bare" data-close>{% icon 'x' %}</button></div>
 <form method="post" class="stack" action="{% url 'invite' r.pk %}">{% csrf_token %}
+<input type="hidden" name="grant" value="{{ r.consent_at.isoformat }}">
+<a href="{% url 'compose' r.pk %}">选择发送账号、使用模板或定时发送 {% icon 'arrow' %}</a>
 <label>邀请内容<textarea name="message" rows="5" required maxlength="2000"></textarea></label>
 <small>{% if demo %}演示模式只记录站内消息。{% else %}仅用于本次活动，发出后不可重复邀请。{% endif %}</small>
 <button class="primary">确认发送</button></form></div></dialog>{% endif %}

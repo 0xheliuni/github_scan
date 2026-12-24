@@ -1,0 +1,7 @@
+{% if templates %}
+<label>使用模板<select name="template" data-template>
+  <option value="">不使用模板</option>
+  {% for t in templates %}<option value="{{ t.pk }}" {% if t.pk|stringformat:'s' == template_id %}selected{% endif %}>{{ t.name }} · {% if t.channel %}{{ t.get_channel_display }}{% else %}通用{% endif %}</option>{% endfor %}
+</select></label>
+{% for t in templates %}<template id="tpl-{{ t.pk }}">{{ t.preview }}</template>{% endfor %}
+{% else %}<small>此渠道还没有模板，可直接填写或<a href="{% url 'templates' %}">新建消息模板</a>。</small>{% endif %}

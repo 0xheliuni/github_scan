@@ -1,0 +1,35 @@
+{% load ui %}
+<section class="panel padded" id="timeline">
+  <div class="between">
+    <h2>联系日志</h2>
+    <a href="{% url 'contact_log' %}?{% if r %}registration={{ r.pk }}{% else %}campaign={{ campaign.pk }}&amp;link={{ link.pk }}{% endif %}">全部记录 {% icon 'arrow' %}</a>
+  </div>
+  <div class="contact-layout">
+  {% if outcomes %}
+    <div class="setting-box">
+      {% if manual_mode %}
+        <div class="between"><b>人工联系 · {{ channel_label }}</b><a href="{% url 'templates' %}">管理模板</a></div>
+        {% if paused %}<p class="notice error">发送已暂停，仅可记录跟进。</p>
+        {% elif not manual_accounts %}<p>还没有可用的{{ channel_label }}人工账号。<a href="{% url 'accounts' %}?channel={{ channel }}&amp;add=manual">去添加账号 {% icon 'arrow' %}</a></p>
+        {% else %}<p>复制文案后，在原平台自行发送。复制不会登记为已联系。</p>{% endif %}
+      {% else %}<b>记录跟进</b><p>只保存沟通进展，不再发送邀请。</p>{% endif %}
+      <form method="post" class="stack" data-result {% if r %}action="{% url 'contact_result' r.pk %}"{% endif %} autocomplete="off">{% csrf_token %}
+        {% if r %}<input type="hidden" name="grant" value="{{ r.consent_at.isoformat }}">{% else %}<input type="hidden" name="version" value="{{ link.updated_at.isoformat }}">{% endif %}
+        <label>联系结果<select name="kind">{% for key,label in outcomes.items %}{% if key != 'manual' or manual_accounts and not paused %}<option value="{{ key }}">{{ label }}</option>{% endif %}{% endfor %}</select></label>
+        {% if manual_mode and manual_accounts and not paused %}
+          <div class="stack manual-fields" data-manual>
+            <label>使用账号<select name="account" required><option value="">选择你的账号</option>{% for a in manual_accounts %}<option value="{{ a.pk }}">{{ a.name }} · {{ a.identity }}</option>{% endfor %}</select></label>
+            {% include 'directory/template_picker.html' %}
+            <label>站外文案（不保存正文）<textarea data-copy-body rows="5" maxlength="2000" placeholder="选择模板或填写内容，核对后再复制。"></textarea></label>
+            <div class="inline"><button type="button" data-copy-text>{% icon 'copy' %}复制文案</button><small role="status" data-copy-status></small></div>
+            <label class="choice"><input type="checkbox" name="confirm" value="yes" required>我确认用途获准，已通过此账号在站外联系。</label>
+          </div>
+        {% endif %}
+        <label>跟进备注<textarea name="note" maxlength="500" rows="3" placeholder="例如：对方希望下周安排沟通。请勿记录私人账号、地址或密码。"></textarea></label>
+        <div><button class="primary">保存联系记录</button></div>
+      </form>
+    </div>
+  {% endif %}
+    {% include 'directory/timeline.html' %}
+  </div>
+</section>

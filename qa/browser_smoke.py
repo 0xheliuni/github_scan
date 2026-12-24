@@ -299,6 +299,47 @@ with sync_playwright() as pw:
     expect(a.get_by_text("取消发送", exact=True)).to_be_visible()
     a.get_by_text("取消发送", exact=True).click()
     print("template / Chinese to English / draft review / queue / cancel OK")
+    a.goto("/messages/accounts/?channel=discussions&add=manual")
+    manual = a.locator("#add-manual")
+    expect(manual).to_be_visible()
+    expect(manual.locator("[name=channel]")).to_have_value("discussions")
+    manual.locator("[name=name]").fill("社区联络组")
+    manual.locator("[name=identity]").fill("@demo-team")
+    manual.locator("button.primary").click()
+    expect(a.locator(".link-row")).to_contain_text("社区联络组")
+    a.goto("/messages/templates/")
+    a.get_by_role("button", name="社区招募").click()
+    expect(a.locator("[data-preview]")).to_contain_text("demo/toolkit")
+    a.locator("#id_channel").select_option("discussions")
+    a.get_by_role("button", name="保存模板").click()
+    a.locator(".link-row").filter(has_text="社区招募").get_by_text("编辑").click()
+    a.locator("#id_name").fill("社区首帖")
+    a.get_by_role("button", name="保存模板").click()
+    start_url = "/messages/start/?campaign=1&project=90000000001"
+    a.goto(start_url)
+    a.get_by_text("准备联系", exact=True).click()
+    community_url = a.url
+    a.locator("[data-result] [name=account]").select_option(index=1)
+    a.locator("[data-template]").select_option(label="社区首帖 · Discussions")
+    body = a.locator("[data-copy-body]").input_value()
+    assert "vercel/next.js" in body and url + "/join/devtools/" in body and "{{" not in body
+    a.locator("[data-copy-text]").click()
+    expect(a.locator("[data-copy-status]")).not_to_be_empty()
+    expect(a.locator(".contact-timeline .event-row")).to_have_count(0)
+    a.locator("[data-result] [name=confirm]").check()
+    a.locator("[data-result] [name=note]").fill("模拟人工沟通")
+    a.get_by_text("保存联系记录", exact=True).click()
+    expect(a.locator(".event-row")).to_contain_text("模拟人工沟通")
+    expect(a.locator("[data-manual]")).to_have_count(0)
+    a.locator("[data-result] [name=kind]").select_option("external_reply")
+    a.get_by_text("保存联系记录", exact=True).click()
+    a.get_by_text("全部记录", exact=True).click()
+    expect(a.locator(".event-row")).to_have_count(2)
+    a.locator("[name=kind]").select_option("manual")
+    expect(a.locator(".event-row")).to_have_count(1)
+    expect(a.locator(".event-row")).to_contain_text("社区首帖")
+    expect(a.locator(".event-row")).not_to_contain_text("@demo-team")
+    print("account pool / channel template / manual contact / follow-up / filtered timeline OK")
     for path in [
         "/settings/",
         "/sync/plans/",
@@ -306,6 +347,10 @@ with sync_playwright() as pw:
         "/reviews/rules/",
         "/messages/",
         "/messages/accounts/",
+        "/messages/templates/",
+        "/messages/log/",
+        start_url,
+        community_url,
         compose_url,
     ]:
         a.goto(path)
@@ -316,11 +361,17 @@ with sync_playwright() as pw:
                 "/settings/",
                 "/sync/plans/new/",
                 "/messages/",
+                "/messages/log/",
+                "/messages/templates/",
+                "/messages/accounts/",
+                start_url,
+                community_url,
+                compose_url,
             ):
                 a.screenshot(
                     path=str(
                         Path(os.environ["ATLAS_QA_CAPTURES"])
-                        / (path.strip("/").replace("/", "-") + f"-{width}.png")
+                        / (path.removeprefix(url).split("?")[0].strip("/").replace("/", "-") + f"-{width}.png")
                     ),
                     full_page=True,
                     animations="disabled",

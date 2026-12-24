@@ -1,0 +1,15 @@
+{% extends 'directory/base.html' %}{% load ui %}
+{% block subtitle %}{{ campaign.title }} · {{ link.project.full_name }}{% endblock %}
+{% block actions %}<a class="btn" href="{% url 'start' %}?campaign={{ campaign.pk }}">{% icon 'back' %} 建立联系</a><a class="btn" href="{% url 'campaign' campaign.pk %}">查看活动</a>{% endblock %}
+{% block content %}
+<section class="panel padded">
+  <div class="between"><div class="tags"><h2>{{ link.label }}</h2><span class="tag approved">已核验入口</span>{% if contacted %}<span class="tag">已记录人工联系</span>{% endif %}</div><a href="{{ link.source_url }}" target="_blank" rel="noopener noreferrer">核对原始说明 {% icon 'external' %}</a></div>
+  <p>适用事项：{{ link.purpose }} · {{ link.kind_label }}</p>
+  {% if closed %}<p>已记录对方拒绝，不再发起联系。</p>
+  {% elif not contacted %}<p>请核对平台规则和用途，仅在允许时人工联系。每场活动在同一入口只登记一次首次联系。</p>
+    <div class="inline wrap-gap">{% if link.team_email %}<b>{{ link.team_email }}</b>{% else %}<a class="btn" href="{{ link.url }}" target="_blank" rel="noopener noreferrer">打开{{ link.label }}入口 {% icon 'external' %}</a>{% endif %}
+    <button data-copy="{{ campaign.get_absolute_url }}">{% icon 'copy' %} 复制报名链接</button></div>
+  {% endif %}
+</section>
+{% include 'directory/contact_panel.html' %}
+{% endblock %}

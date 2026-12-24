@@ -225,3 +225,30 @@ summary{cursor:pointer;color:var(--purple)}.panel details{margin:8px 0}.tabs{fle
 .sourced-link small{display:block;margin-top:6px}
 .sourced-link .tag{margin-right:5px}
 @media(max-width:600px){.people-filters .search{flex-basis:100%;max-width:none}.people-filters select{flex:1}.people-filters [data-matched]{width:100%}.check-progress span{flex:1 1 100%}}
+
+/* Contact workspace */
+.contact-picker,.contact-routes a,.log-filters select{max-width:100%}
+.contact-picker{width:min(530px,100%)}
+.contact-picker select{flex:1 1 225px;max-width:420px}
+.contact-routes{margin:20px 0 0}
+.contact-routes>div{display:flex;flex-direction:column;align-items:flex-start}
+.contact-routes b .i{margin-right:5px;color:var(--purple)}
+.contact-routes p{margin:8px 0 16px;flex:1}
+.contact-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:24px}
+.contact-layout :is(.stack,.setting-box,textarea,label,.contact-timeline){min-width:0}
+.contact-layout .stack{grid-template-columns:minmax(0,1fr)}
+.contact-layout>.stack,.stack.manual-fields{margin:0}
+.contact-layout .errorlist{list-style:none;padding:0;margin:0;font-size:13px;color:#aa3844}
+.template-preview{display:flex;flex-direction:column;height:100%}
+.template-preview p{margin:15px 0;white-space:pre-wrap;color:#47566e;flex:1;line-height:1.8}
+.variable-bar button{padding:3px 8px;color:var(--purple);font-size:12px;border-color:#e0e0fc;background:#f7f7ff}
+.sender-limits>label{flex:1;min-width:70px}
+.log-filters select{max-width:min(100%,230px)}
+.event-row{display:flex;align-items:center;gap:8px 15px;flex-wrap:wrap;position:relative;padding:16px 0 16px 23px;overflow-wrap:anywhere}
+.event-row:before{content:"";position:absolute;top:24px;left:3px;width:8px;height:8px;border-radius:50%;background:var(--purple);box-shadow:0 0 0 3px #eeeeff}
+.event-row:not(:last-child):after{content:"";position:absolute;left:6px;width:2px;background:var(--border);top:38px;bottom:-18px}
+.event-note{color:var(--ink);background:#f7f8fc;padding:9px 12px;border-radius:8px}
+.contact-timeline:only-child{grid-column:1/-1}
+#timeline{scroll-margin-top:16px}
+@media(max-height:900px){nav h4{margin-top:14px;margin-bottom:6px}nav a{padding-block:8px}.brand{padding-block:18px 10px}}
+@media(max-width:930px){.contact-layout{grid-template-columns:minmax(0,1fr);gap:16px}.log-filters select{max-width:100%}.contact-layout .link-info{min-width:min(235px,100%)}}

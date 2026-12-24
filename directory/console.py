@@ -598,11 +598,14 @@ def campaign(request, pk):
 
 @operator
 @require_POST
+@sensitive_post_parameters("message")
 def send_invite(request, pk):
     row = get_object_or_404(Registration, pk=pk, campaign__owner=request.operator)
     try:
         from signups.delivery import compose, send_next
 
+        if request.POST.get("grant", row.consent_at.isoformat()) != row.consent_at.isoformat():
+            raise ValidationError("报名偏好已变更，请刷新后重新核对。")
         if row.deliveries.filter(purpose="invite", state="draft").exists():
             messages.info(request, "已有草稿，请核对并确认后再发送。")
             return redirect("compose", pk)
@@ -613,6 +616,7 @@ def send_invite(request, pk):
             timezone.now(),
             row.bot,
             ready=True,
+            consent=row.consent_at,
         )
         if row.channel == "inbox" or settings.DEMO_MODE:
             send_next(only=item.pk)

@@ -5,6 +5,9 @@ from directory.translation import chinese
 
 register = template.Library()
 ICONS = {
+    "connect": "M2 21v-2a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v2M5.5 7a4 4 0 1 0 8 0 4 4 0 0 0-8 0M19 7v6m-3-3h6",
+    "id": "M2 4h20v16H2zM5 16c0-3 7-3 7 0M6.5 10a2 2 0 1 0 4 0 2 2 0 0 0-4 0M15 10h4m-4 4h3",
+    "history": "M3 10a9 9 0 1 1 2 8M3 5v5h5M12 7v5l3 2",
     "mail": "M3 5h18v14H3zM3 6l9 7 9-7",
     "settings": "M3 7h4m4 0h10M3 17h10m4 0h4M9 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4M15 15a2 2 0 1 1 0 4 2 2 0 0 1 0-4",
     "discover": "M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20 M16.8 7.2l-3.1 6.5-6.5 3.1 3.1-6.5z",

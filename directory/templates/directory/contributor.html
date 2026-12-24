@@ -28,8 +28,9 @@
 <section class="panel padded">
   <div class="between"><h2>已授权联系方式</h2><a href="/messages/">消息中心 {% icon 'arrow' %}</a></div>
   {% if restriction %}<div class="note">原文明确表示{% if restriction == 'dm' %}请勿私信{% else %}请勿联系{% endif %}。相关渠道已暂停。</div>{% endif %}
-  {% for r in authorized %}<div class="link-row"><div class="link-info"><b>{{ r.campaign.title }}</b><p>本人填写：{{ r.region|default:'地区未知' }} · {{ r.language }} · {{ r.get_channel_display }} · 已加密保存至本次活动</p></div><a class="btn" href="/messages/{{ r.pk }}/">查看沟通选项</a></div>
-  {% empty %}<p>尚无此项目下的已授权报名。本人通过活动报名并核验后，可在这里直接联系。</p>{% endfor %}
+  {% for r in authorized %}<div class="link-row"><div class="link-info"><b>{{ r.campaign.title }}</b><p>本人填写：{{ r.region|default:'地区未知' }} · {{ r.language }} · {{ r.get_channel_display }} · 已加密保存至本次活动</p></div><div class="inline"><a href="{% url 'contact_log' %}?registration={{ r.pk }}">联系日志</a><a class="btn" href="{% url 'compose' r.pk %}">查看沟通选项</a></div></div>
+  {% empty %}<p>尚无此项目下的已授权报名。本人通过活动报名并核验后，可在这里直接联系。</p>
+  {% if not restriction %}<div class="inline wrap-gap"><a class="btn" href="{% url 'start' %}?project={{ p.pk }}">{% icon 'connect' %} 建立联系</a><small>先在允许招募的项目社区分享报名页，不向公开账号发送私信。</small></div>{% endif %}{% endfor %}
 </section>
 <section class="panel padded">
   <div class="between"><h2>公开交流渠道</h2><small>先查看原文中的联系偏好，公开展示不代表接受私信。</small></div>

@@ -1,0 +1,22 @@
+{% extends 'directory/base.html' %}{% load ui %}
+{% block subtitle %}按时间倒序查看本人负责的活动。系统投递、人工记录和报名人操作分开标记。{% endblock %}
+{% block actions %}<a class="btn" href="{% url 'inbox' %}">{% icon 'mail' %} 消息中心</a><a class="btn primary" href="{% url 'start' %}">{% icon 'connect' %} 建立联系</a>{% endblock %}
+{% block content %}
+<section class="panel">
+  <form class="filters log-filters">
+    {% if request.GET.project %}<input type="hidden" name="project" value="{{ request.GET.project }}">{% endif %}
+    {% if request.GET.registration %}<input type="hidden" name="registration" value="{{ request.GET.registration }}">{% endif %}
+    {% if request.GET.link %}<input type="hidden" name="link" value="{{ request.GET.link }}">{% endif %}
+    <label class="search">{% icon 'search' %}<input type="search" name="q" aria-label="搜索联系日志" value="{{ request.GET.q }}" placeholder="报名编号、项目、账号名或模板"></label>
+    <select name="campaign" aria-label="活动" data-auto><option value="">全部活动</option>{% for c in campaigns %}<option value="{{ c.pk }}" {% if request.GET.campaign == c.pk|stringformat:'s' %}selected{% endif %}>{{ c.title }}</option>{% endfor %}</select>
+    <select name="channel" aria-label="渠道" data-auto><option value="">全部渠道</option>{% for key,label in channels.items %}<option value="{{ key }}" {% if request.GET.channel == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    <select name="kind" aria-label="事件" data-auto><option value="">全部事件</option>{% for key,label in kinds.items %}<option value="{{ key }}" {% if request.GET.kind == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    <button>搜索</button>{% if request.GET %}<a href="{% url 'contact_log' %}">全部日志</a>{% endif %}
+  </form>
+  <div class="inset">
+    {% if request.GET.registration %}<span class="tag">报名 #{{ request.GET.registration }}</span>{% endif %}{% if request.GET.link %}<span class="tag">项目入口 #{{ request.GET.link }}</span>{% endif %}{% if request.GET.project %}<span class="tag">项目 #{{ request.GET.project }}</span>{% endif %}
+    {% include 'directory/timeline.html' with events=rows detailed=True %}
+  </div>
+  {% include 'directory/pager.html' %}
+</section>
+{% endblock %}

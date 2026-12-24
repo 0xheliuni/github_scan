@@ -228,10 +228,73 @@ if(planForm){
   };
   planForm.addEventListener('input',refresh);refresh();
 }
-$('[data-template]')?.addEventListener('change',event=>{
-  const select=event.target, body=select.form.elements.body;
-  if(select.value && (!body.value || confirm('用模板替换当前内容？'))) body.value=$('#tpl-'+select.value).content.textContent;
-});
+const params = new URLSearchParams(location.search);
+if (params.get('add') === 'manual') $('#add-manual')?.showModal();
+if (params.get('new') === '1') $('#new-campaign')?.showModal();
+const picker = $('[data-template]');
+if (picker) {
+  const body = picker.form.elements.body || $('[data-copy-body]', picker.form);
+  let previous = picker.value;
+  picker.addEventListener('change', () => {
+    if (picker.value) {
+      if (body.value && !confirm('用模板替换当前内容？')) {
+        picker.value = previous;
+        return;
+      }
+      body.value = $('#tpl-' + picker.value).content.textContent;
+      body.dispatchEvent(new Event('input'));
+      body.focus();
+    }
+    previous = picker.value;
+  });
+  const checkLength = () => body.setCustomValidity(body.value.length > body.maxLength ? '填入变量后超过 2,000 字，请缩短内容。' : '');
+  body.addEventListener('input', checkLength);
+  checkLength();
+}
+const editor = $('[data-template-editor]');
+if (editor) {
+  const body = editor.elements.body;
+  const sample = {project:'demo/toolkit', campaign:'Open-source interviews', purpose:'A 20-minute developer interview.', signup_url:'https://example.org/join/demo/'};
+  const preview = () => {
+    $('[data-preview]').textContent = body.value.replace(/{{\s*(project|campaign|purpose|signup_url)\s*}}/g, (_, key) => sample[key]) || '输入消息内容或选择下方示例，查看变量替换效果。';
+  };
+  all('[data-variable]').forEach(button => button.addEventListener('click', () => {
+    body.setRangeText('{{' + button.dataset.variable + '}}', body.selectionStart, body.selectionEnd, 'end');
+    body.focus(); preview();
+  }));
+  all('[data-example]').forEach(button => button.addEventListener('click', () => {
+    if (body.value && !confirm('用示例替换当前内容？')) return;
+    body.value = button.dataset.example;
+    if (!editor.elements.name.value) editor.elements.name.value = button.textContent;
+    preview();
+  }));
+  body.addEventListener('input', preview); preview();
+}
+const resultForm = $('[data-result]');
+if (resultForm) {
+  const kind = resultForm.elements.kind, fields = $('[data-manual]', resultForm);
+  const refresh = () => {
+    resultForm.elements.note.required = kind.value === 'note';
+    if (!fields) return;
+    fields.hidden = kind.value !== 'manual';
+    all('input, select, textarea, button', fields).forEach(el => el.disabled = fields.hidden);
+  };
+  kind.addEventListener('change', refresh); refresh();
+  resultForm.addEventListener('submit', event => {
+    if (kind.value === 'declined' && !confirm('确认记录对方拒绝？该联系将暂停，未发送的邀请会被取消。')) event.preventDefault();
+  });
+  $('[data-copy-text]', resultForm)?.addEventListener('click', async () => {
+    const body = $('[data-copy-body]', resultForm), status = $('[data-copy-status]', resultForm);
+    if (!body.value.trim()) { status.textContent = '请先填写文案。'; body.focus(); return; }
+    if (!body.reportValidity()) return;
+    try {
+      await navigator.clipboard.writeText(body.value);
+      status.textContent = '已复制，未发送。';
+    } catch {
+      body.focus(); body.select(); status.textContent = '已选中文案，请手动复制。';
+    }
+  });
+}
 const acc=$('[data-account]');
 if(acc){
   const change=()=>{

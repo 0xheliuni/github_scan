@@ -2,7 +2,7 @@ from django.urls import path
 
 from signups.bots import bot_callback
 
-from . import automation, messaging
+from . import automation, messaging, outreach
 from . import console as views
 
 urlpatterns = [
@@ -23,6 +23,10 @@ urlpatterns = [
     path("sync/", views.jobs, name="jobs"),
     path("settings/", automation.workspace, name="settings"),
     path("messages/", messaging.inbox, name="inbox"),
+    path("messages/start/", outreach.start, name="start"),
+    path("messages/community/<int:pk>/<int:link_id>/", outreach.community, name="community_contact"),
+    path("messages/log/", outreach.log, name="contact_log"),
+    path("messages/<int:pk>/result/", outreach.result, name="contact_result"),
     path("messages/<int:pk>/", messaging.compose_view, name="compose"),
     path("messages/cancel/<int:pk>/", messaging.cancel, name="cancel_message"),
     path("messages/templates/", messaging.templates, name="templates"),

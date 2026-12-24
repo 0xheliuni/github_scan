@@ -120,6 +120,7 @@ class DeliveryTests(TestCase):
         delivery.schedule_receipt(reg)
         self.assertEqual(Delivery.objects.count(), 1)
         delivery.send_next()
+        self.assertEqual(set(reg.events.filter(is_receipt=True).values_list("kind", flat=True)), {"ready", "sent"})
         self.assertFalse(Invitation.objects.exists())
         delivery.compose(self.owner, reg.pk, "Invitation", self.now, ready=True)
         delivery.send_next()
@@ -173,6 +174,7 @@ class DeliveryTests(TestCase):
         delivery.send_next()
         limited.refresh_from_db()
         self.assertGreater(limited.run_at, timezone.now())
+        self.assertEqual(second.events.get(kind="delayed").account, account.name)
         self.assertEqual(len(mail.outbox), 1)
 
     def test_telegram_only_binds_on_correct_private_event(self):
@@ -229,6 +231,11 @@ class DeliveryTests(TestCase):
         event["message"]["text"] = f"/stop {reg.pk}"
         submit("check-secret")
         self.assertFalse(reg.eligible)
+        self.assertEqual(
+            list(reg.events.order_by("pk").values_list("kind", flat=True)),
+            ["registered", "confirmed", "ready", "sent", "reply", "withdrawn"],
+        )
+        self.assertEqual(reg.events.get(kind="reply").account, sender.name)
         self.network.assert_not_called()
 
     def test_discord_signed_private_interaction(self):

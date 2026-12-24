@@ -5,6 +5,8 @@ from django.db.models import F, Q
 from django.urls import reverse
 from django.utils import timezone
 
+from directory.models import PLATFORMS
+
 
 class Campaign(models.Model):
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
@@ -52,6 +54,15 @@ SOCIAL_CHANNELS = [
     ("other", "Other social profile"),
 ]
 SOCIAL_KEYS = tuple(key for key, _ in SOCIAL_CHANNELS)
+
+# Operator-facing names. Team mailboxes use the email channel, not a new provider.
+CONTACT_CHANNELS = {
+    "inbox": "站内信",
+    "email": "邮件",
+    **dict(SOCIAL_CHANNELS),
+    **{key: label for key, label in PLATFORMS.items() if key != "team_email"},
+}
+MANUAL_CHANNELS = {key: label for key, label in CONTACT_CHANNELS.items() if key != "inbox"}
 
 
 class RegistrationQuerySet(models.QuerySet):
@@ -182,6 +193,88 @@ class MessageTemplate(models.Model):
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     name = models.CharField(max_length=64)
     text = models.CharField(max_length=2000)
+    channel = models.CharField(
+        max_length=48, blank=True, default="", db_default="", choices=CONTACT_CHANNELS
+    )
+
+
+class ManualAccount(models.Model):
+    """An operator's own public identity, never a credential or a bot destination."""
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    channel = models.CharField(max_length=48, choices=MANUAL_CHANNELS)
+    name = models.CharField(max_length=64)
+    identity = models.CharField(max_length=250)
+    enabled = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "channel", "identity"], name="manual_identity")
+        ]
+
+
+class ContactEvent(models.Model):
+    """Append-only timeline, independent of mutable delivery state and message bodies."""
+
+    KINDS = {
+        "registered": "已报名",
+        "confirmed": "渠道已核验",
+        "disclosed": "单次查看账号",
+        "draft": "保存草稿",
+        "ready": "加入队列",
+        "delayed": "延后发送",
+        "sent": "已提交",
+        "cancelled": "已取消",
+        "failed": "发送失败",
+        "unknown": "结果待核实",
+        "reply": "收到回复",
+        "manual": "人工已联系",
+        "external_reply": "站外已回复",
+        "interested": "有合作意向",
+        "scheduled": "已约时间",
+        "declined": "对方已拒绝",
+        "note": "跟进备注",
+        "withdrawn": "已撤回授权",
+        "held": "暂停联系",
+    }
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    campaign = models.ForeignKey(Campaign, on_delete=models.CASCADE, related_name="events")
+    project = models.ForeignKey("directory.Project", on_delete=models.CASCADE)
+    registration = models.ForeignKey(
+        Registration, null=True, on_delete=models.CASCADE, related_name="events"
+    )
+    link = models.ForeignKey("directory.CommunityLink", null=True, on_delete=models.CASCADE)
+    consent_at = models.DateTimeField(null=True)
+    channel = models.CharField(max_length=48, choices=CONTACT_CHANNELS)
+    kind = models.CharField(max_length=20, choices=KINDS)
+    actor = models.CharField(
+        max_length=10, choices={"owner": "负责人", "member": "报名人", "system": "系统"}
+    )
+    account = models.CharField(max_length=64, blank=True)
+    template_name = models.CharField(max_length=64, blank=True)
+    reason = models.CharField(max_length=160, blank=True)
+    encrypted_note = models.TextField(blank=True)
+    is_receipt = models.BooleanField(default=False)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [models.Index(fields=["owner", "-created_at"], name="owner_timeline")]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(registration__isnull=False, link__isnull=True)
+                    | Q(registration__isnull=True, link__isnull=False)
+                ),
+                name="one_contact_target",
+            ),
+            models.UniqueConstraint(
+                fields=["registration"], condition=Q(kind="manual"), name="one_manual_invite"
+            ),
+            models.UniqueConstraint(
+                fields=["campaign", "link"], condition=Q(kind="manual"), name="one_community_post"
+            ),
+        ]
 
 
 class Delivery(models.Model):
@@ -196,6 +289,9 @@ class Delivery(models.Model):
     }
     registration = models.ForeignKey(Registration, on_delete=models.CASCADE, related_name="deliveries")
     sender = models.ForeignKey(Sender, null=True, on_delete=models.PROTECT)
+    # Provenance only. Editing or deleting a template never changes approved copy.
+    template_key = models.PositiveBigIntegerField(null=True)
+    template_name = models.CharField(max_length=64, blank=True, default="", db_default="")
     purpose = models.CharField(max_length=20, choices={"invite": "合作邀请", "receipt": "自动报名确认"})
     consent_at = models.DateTimeField()
     channel = models.CharField(max_length=25)

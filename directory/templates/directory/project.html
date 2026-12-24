@@ -16,7 +16,7 @@
 <div class="tags">{% for topic in p.topics|slice:":6" %}<a class="tag" href="/?q={{ topic|urlencode }}">{{ topic }}</a>{% endfor %}</div>
 </section></div>
 <section class="panel padded" id="links">
-<div class="between"><h2>社区入口 · {{ links|length }}</h2><button data-open="new-link">{% icon 'plus' %}补录入口</button></div>
+<div class="between"><h2>社区入口 · {{ links|length }}</h2><div class="inline"><a class="btn" href="{% url 'contact_log' %}?project={{ p.pk }}">{% icon 'history' %}联系日志</a><a class="btn" href="{% url 'start' %}?project={{ p.pk }}">{% icon 'connect' %}建立联系</a><button data-open="new-link">{% icon 'plus' %}补录入口</button></div></div>
 {% for link in links %}{% include "directory/link.html" with detail=True %}{% empty %}<div class="empty">还没有社区入口。可根据项目官网或 README 手动补录。</div>{% endfor %}
 </section>
 <section class="panel padded">

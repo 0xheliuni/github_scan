@@ -1,5 +1,28 @@
 {% extends 'directory/base.html' %}{% load ui %}
-{% block subtitle %}模板仅本人可用。请勿保存个人联系方式或令牌。{% endblock %}
-{% block actions %}<a class="btn" href="{% url 'inbox' %}">{% icon 'back' %} 消息中心</a>{% endblock %}
-{% block content %}<section class="panel padded"><h2>新建模板</h2><form class="stack" method="post">{% csrf_token %}<label>模板名称<input name="name" required maxlength="64"></label><label>消息内容<textarea name="body" maxlength="2000" required rows="4"></textarea></label><div><button class="primary">保存模板</button></div></form></section>
-<section class="panel padded"><div class="between"><h2>我的模板</h2></div>{% for item in entries %}<div class="link-row"><div class="link-info"><b>{{ item.name }}</b><p>{{ item.text|linebreaksbr }}{% translation item.text private=True %}</p></div><form method="post" data-confirm="删除此模板？已保存的草稿不受影响。">{% csrf_token %}<button name="delete" value="{{ item.pk }}">删除</button></form></div>{% empty %}<p>暂无模板。</p>{% endfor %}</section>{% endblock %}
+{% block subtitle %}通用模板适用于所有渠道。选择模板时自动填入真实活动和项目信息，发送前仍可修改。{% endblock %}
+{% block actions %}<a class="btn" href="{% url 'start' %}">{% icon 'connect' %} 建立联系</a><a class="btn primary" href="{% url 'inbox' %}">{% icon 'mail' %} 消息中心</a>{% endblock %}
+{% block content %}
+<section class="panel padded">
+  <div class="between"><h2>{% if editing %}编辑模板{% else %}新建模板{% endif %}</h2><small>仅本人可用 · 请勿保存私人联系方式或密钥</small></div>
+  <div class="contact-layout">
+    <form class="stack" method="post" data-template-editor>{% csrf_token %}
+      {% if editing %}<input type="hidden" name="id" value="{{ editing.pk }}">{% endif %}
+      <div class="auto-grid"><label>模板名称{{ form.name }}{{ form.name.errors }}</label><label>适用渠道{{ form.channel }}{{ form.channel.errors }}</label></div>
+      <div class="inline variable-bar"><small>插入变量</small>{% for key,label in variables.items %}<button type="button" data-variable="{{ key }}">{{ label }}</button>{% endfor %}</div>
+      <label>消息内容{{ form.body }}{{ form.body.errors }}</label>
+      <div class="inline"><button class="primary">保存模板</button>{% if editing %}<a href="{% url 'templates' %}">取消编辑</a>{% endif %}<small>最多 2,000 字</small></div>
+    </form>
+    <div class="setting-box template-preview">
+      <div class="between"><b>示例预览</b><span class="tag">模拟数据</span></div>
+      <p data-preview dir="auto"></p>
+      <div class="inline wrap-gap"><small>套用示例</small>{% for name,text in examples.items %}<button type="button" data-example="{{ text }}">{{ name }}</button>{% endfor %}</div>
+    </div>
+  </div>
+</section>
+<section class="panel padded">
+  <div class="between"><h2>我的模板 · {{ entries|length }}</h2><form class="inline"><select name="channel" aria-label="筛选模板" data-auto><option value="">全部渠道</option>{% for key,label in channels.items %}<option value="{{ key }}" {% if request.GET.channel == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></form></div>
+  {% for item in entries %}<article class="link-row"><div class="link-info"><div class="tags"><b>{{ item.name }}</b><span class="tag tag-discord">{% if item.channel %}{{ item.get_channel_display }}{% else %}通用{% endif %}</span></div><p dir="auto">{{ item.text|linebreaksbr }}{% if '{{' not in item.text %}{% translation item.text private=True %}{% endif %}</p></div>
+    <form class="inline" method="post" data-confirm="删除此模板？已保存的草稿不受影响。">{% csrf_token %}<a class="btn" href="?edit={{ item.pk }}">编辑</a><button name="delete" value="{{ item.pk }}">删除</button></form></article>
+  {% empty %}<p>还没有匹配的模板。试试上方的个人邀请或社区招募示例。</p>{% endfor %}
+</section>
+{% endblock %}

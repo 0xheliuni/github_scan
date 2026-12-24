@@ -9,6 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from directory.models import Bookmark, CommunityLink, Project, Snapshot
+from signups.activity import record
 from signups.models import Campaign, Member, Registration
 
 # Names designate public projects. All metrics, review results and signups are fixtures.
@@ -164,7 +165,7 @@ class Command(BaseCommand):
         if created:
             campaign.projects.set(projects[:5])
             for n, region in enumerate(("CA", "US", "GB")):
-                Registration.objects.create(
+                reg = Registration.objects.create(
                     campaign=campaign,
                     member=Member.objects.create(github_id=-10 - n),
                     project=projects[n],
@@ -174,4 +175,6 @@ class Command(BaseCommand):
                     proof_url=projects[n].github + "/pull/1",
                     expires_at=campaign.ends_at,
                 )
+                record(reg, "registered")
+                record(reg, "confirmed", "system")
         self.stdout.write("演示库已就绪。")

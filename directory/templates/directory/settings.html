@@ -31,7 +31,7 @@
 {% if admin %}<form method="post" class="stack">{% csrf_token %}<div class="auto-grid"><label>为手动操作预留（%）<input type="number" name="reserve" value="{{ config.reserve }}" min="0" max="80" required></label><label>计划发现的项目池上限<input type="number" name="pool_limit" min="1" max="100000" value="{{ config.pool_limit }}" required></label></div>
 <label class="choice"><input type="checkbox" name="translate" {% if config.translate %}checked{% endif %}>在英文内容下显示中文参考译文</label>
 <div><button name="action" value="policy" class="primary">保存设置</button></div></form>{% else %}预留 {{ config.reserve }}% · 项目上限 {{ config.pool_limit }} · 仅管理员可修改全局设置{% endif %}</section>
-<section class="panel padded"><div class="between"><h2>消息与审核</h2><div class="inline"><a href="{% url 'rules' %}">审核规则 {% icon 'arrow' %}</a><a href="/messages/accounts/">发送账号 {% icon 'arrow' %}</a></div></div>
+<section class="panel padded"><div class="between"><h2>消息与审核</h2><div class="inline"><a href="{% url 'rules' %}">审核规则 {% icon 'arrow' %}</a><a href="{% url 'accounts' %}">渠道账号池 {% icon 'arrow' %}</a><a href="{% url 'templates' %}">消息模板 {% icon 'arrow' %}</a></div></div>
 {% if admin %}<form method="post" class="stack">{% csrf_token %}<label class="choice"><input type="checkbox" name="pause_delivery" {% if config.pause_delivery %}checked{% endif %}>暂停所有合作消息（不影响报名验证码）</label>
 <label class="choice"><input type="checkbox" name="confirmations" {% if config.confirmations %}checked{% endif %}>为新报名且主动勾选的用户自动发送报名确认（仅站内信或已验证邮件）</label>
 <small>首次合作邀请仍需人工确认；撤回或到期的授权无法发送。</small><div><button name="action" value="delivery">更新消息策略</button></div></form>{% else %}<p>消息发送{% if config.pause_delivery %}已暂停{% else %}可用{% endif %} · 报名自动确认{% if config.confirmations %}已启用{% else %}已关闭{% endif %}</p>{% endif %}</section>

@@ -11,5 +11,5 @@
 <label>活动名称<input name="title" required maxlength="180" placeholder="Developer interviews"></label>
 <label>活动方、用途与时间投入（展示给参与者）<textarea rows="4" name="purpose" maxlength="1400" required placeholder="Tell contributors about your team, the event and where to send their social verification reference."></textarea></label><small>如支持社交账号验证，请在说明中列出接收验证标识的团队官方入口。</small>
 <label>有效天数<input type="number" name="days" value="30" min="1" max="90" required></label>
-<div>关联项目{% if demo %}（演示报名仅限示例项目）{% endif %}<div class="checklist">{% for p in projects %}<label class="choice"><input type="checkbox" name="projects" value="{{ p.id }}">{{ p.full_name }} {% if p.sample %}· 示例{% endif %}</label>{% empty %}<a href="/">请先添加项目</a>{% endfor %}</div></div>
+<div>关联项目{% if demo %}（演示报名仅限示例项目）{% endif %}<div class="checklist">{% for p in projects %}<label class="choice"><input type="checkbox" name="projects" value="{{ p.id }}" {% if request.GET.project == p.pk|stringformat:'s' %}checked{% endif %}>{{ p.full_name }} {% if p.sample %}· 示例{% endif %}</label>{% empty %}<a href="/">请先添加项目</a>{% endfor %}</div></div>
 <button class="primary" {% if not projects %}disabled{% endif %}>创建活动</button></form></div></dialog>{% endblock %}

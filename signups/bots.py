@@ -17,8 +17,16 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.debug import sensitive_variables
 from django.views.decorators.http import require_POST
 
-from .models import Invitation, Registration, Sender
-from .services import _lock_registration, _reference, seal, unseal
+from .activity import record
+from .models import Registration, Sender
+from .services import (
+    _lock_registration,
+    _reference,
+    accept_reply,
+    seal,
+    unseal,
+    withdraw,
+)
 
 
 @sensitive_variables()
@@ -96,6 +104,7 @@ def bind(sender, code, username, chat):
     reg.encrypted_chat = seal(chat)
     reg.confirmed_at = timezone.now()
     reg.save(update_fields=["confirmed_at", "encrypted_chat"])
+    record(reg, "confirmed", account=sender.name)
     return True
 
 
@@ -116,20 +125,11 @@ def inbound(sender, chat, signup, action, text=""):
     ):
         return False
     if action == "stop":
-        from .delivery import cancel_pending
-
-        reg.revoked_at = timezone.now()
-        reg.encrypted_value = reg.encrypted_chat = ""
-        reg.save(update_fields=["revoked_at", "encrypted_value", "encrypted_chat"])
-        cancel_pending(Registration.objects.filter(pk=reg.pk))
+        withdraw(reg)
         return True
     if action != "reply" or not reg.eligible or not 1 <= len(text.strip()) <= 2000 or "\x00" in text:
         return False
-    return bool(
-        Invitation.objects.filter(registration=reg, replied_at=None).update(
-            reply=text.strip(), replied_at=timezone.now()
-        )
-    )
+    return accept_reply(reg, text.strip(), account=sender.name)
 
 
 @csrf_exempt
@@ -191,7 +191,11 @@ def bot_callback(request, pk):
                 )
             elif action in ("reply", "stop"):
                 success = inbound(
-                    sender, str(data["channel_id"]), opts.get("signup", ""), action, opts.get("text", "")
+                    sender,
+                    str(data["channel_id"]),
+                    opts.get("signup", ""),
+                    action,
+                    opts.get("text", ""),
                 )
         return JsonResponse(
             {

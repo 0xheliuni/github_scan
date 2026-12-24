@@ -11,17 +11,33 @@ from django.utils import timezone
 
 from directory.models import Workspace
 
+from .activity import delivery_event, registration_event
 from .bots import submit_bot
-from .models import Delivery, Invitation, Registration, Sender
+from .models import ContactEvent, Delivery, Invitation, Registration, Sender
 from .services import _lock_registration, unseal
 
 OPEN = ("draft", "ready")
 
 
-def cancel_pending(qs, reason="授权已变更"):
-    Delivery.objects.filter(registration__in=qs, state__in=OPEN).update(
-        state="cancelled", reason=reason, updated_at=timezone.now()
+@transaction.atomic
+def mark_many(qs, state, reason, actor="system"):
+    # Serialize against the worker claiming a ready message. Never log a lost race.
+    rows = list(
+        qs.select_for_update(of=("self",)).select_related("registration", "sender").order_by("pk")
     )
+    if not rows:
+        return 0
+    for item in rows:
+        item.state, item.reason = state, reason
+    Delivery.objects.filter(pk__in=[item.pk for item in rows]).update(
+        state=state, reason=reason, updated_at=timezone.now()
+    )
+    ContactEvent.objects.bulk_create([delivery_event(item, actor) for item in rows])
+    return len(rows)
+
+
+def cancel_pending(qs, reason="授权已变更"):
+    return mark_many(Delivery.objects.filter(registration__in=qs, state__in=OPEN), "cancelled", reason)
 
 
 @transaction.atomic
@@ -32,13 +48,20 @@ def hold_contact(github_id, restriction):
     )
     if restriction == "dm":
         rows = rows.exclude(channel="email")
-    ids = list(rows.select_for_update().values_list("pk", flat=True))
-    if ids:
-        held = Registration.objects.filter(pk__in=ids)
+    entries = list(rows.select_for_update())
+    if entries:
+        held = Registration.objects.filter(pk__in=[reg.pk for reg in entries])
         held.update(contact_hold=True)
         cancel_pending(held, "公开资料明确拒绝联系")
+        ContactEvent.objects.bulk_create(
+            [
+                registration_event(reg, "held", "system", reason="公开资料明确拒绝联系")
+                for reg in entries
+            ]
+        )
 
 
+@transaction.atomic
 def schedule_receipt(reg):
     if (
         reg.request_receipt
@@ -47,7 +70,7 @@ def schedule_receipt(reg):
         and Workspace.current().confirmations
         and reg.eligible
     ):
-        Delivery.objects.get_or_create(
+        item, created = Delivery.objects.get_or_create(
             registration=reg,
             purpose="receipt",
             defaults=dict(
@@ -57,6 +80,8 @@ def schedule_receipt(reg):
                 body="Your registration is confirmed. You can change your preferences or withdraw on the signup page.",
             ),
         )
+        if created:
+            delivery_event(item).save()
 
 
 def available(reg, sender):
@@ -74,10 +99,20 @@ def available(reg, sender):
 
 
 @transaction.atomic
-def compose(owner, reg_id, body, run_at, sender=None, ready=False):
+def compose(owner, reg_id, body, run_at, sender=None, ready=False, *, template=None, consent=None):
     reg = _lock_registration(owner, reg_id)
+    if consent is not None and reg.consent_at != consent:
+        raise ValidationError("报名偏好已变更，请刷新后重新核对。")
+    if template and (template.owner_id != owner.pk or template.channel not in ("", reg.channel)):
+        raise ValidationError("模板与本次渠道不匹配。")
+    if sender:
+        if not isinstance(sender, Sender):
+            raise ValidationError("人工账号不能用于系统投递。")
+        sender = Sender.objects.select_for_update().get(pk=sender.pk)
     if not available(reg, sender) or hasattr(reg, "invitation"):
         raise ValidationError("未获得有效发送授权，或者已邀请。")
+    if "{{" in body or "}}" in body:
+        raise ValidationError("请先将模板变量替换为实际内容。")
     if not body.strip() or len(body) > 2000 or run_at >= min(reg.expires_at, reg.campaign.ends_at):
         raise ValidationError("请填写 1–2,000 字，并将时间设在授权有效期内。")
     if ready and Workspace.current().pause_delivery:
@@ -91,15 +126,19 @@ def compose(owner, reg_id, body, run_at, sender=None, ready=False):
     item.body = body.strip()
     item.run_at = run_at
     item.sender = sender
+    item.template_key = template.pk if template else None
+    item.template_name = template.name if template else ""
     item.state = "ready" if ready else "draft"
     item.reason = ""
     item.save()
+    delivery_event(item, "owner").save()
     return item
 
 
 def _mark(item, state, reason):
     item.state, item.reason = state, reason
     item.save(update_fields=["state", "reason", "updated_at"])
+    delivery_event(item).save()
 
 
 def _provider(item, reg):
@@ -132,6 +171,7 @@ def _dispatch(pk):
         return
     reg = _lock_registration(owner, first.registration_id)
     item = Delivery.objects.select_for_update().get(pk=pk, state="sending")
+    item.registration = reg
     config = Workspace.current()
     if (
         item.consent_at != reg.consent_at
@@ -156,7 +196,8 @@ def _dispatch(pk):
             return
         day = now.replace(hour=0, minute=0, second=0, microsecond=0)
         limited = (
-            Delivery.objects.filter(sender=account, submitted_at__gte=day).count() >= account.daily_limit
+            Delivery.objects.filter(sender=account, submitted_at__gte=day).count()
+            >= account.daily_limit
         )
         if limited or not account.start_hour <= now.hour < account.end_hour:
             shift = int(limited or now.hour >= account.end_hour)
@@ -175,6 +216,7 @@ def _dispatch(pk):
     item.submitted_at = timezone.now()
     item.state, item.reason = "sent", reason
     item.save()
+    delivery_event(item).save()
     if item.purpose == "invite":
         Invitation.objects.create(registration=reg, message=item.body, sent_at=item.submitted_at)
 
@@ -192,14 +234,16 @@ def send_next(only=None):
     try:
         _dispatch(pk)
     except (PermissionDenied, Delivery.DoesNotExist, Registration.DoesNotExist):
-        Delivery.objects.filter(pk=pk, state="sending").update(state="cancelled", reason="授权已失效")
+        mark_many(Delivery.objects.filter(pk=pk, state="sending"), "cancelled", "授权已失效")
     return True
 
 
 def cleanup():
     now = timezone.now()
-    Delivery.objects.filter(state="sending", updated_at__lt=now - timedelta(minutes=10)).update(
-        state="unknown", reason="进程中断，发送结果待核实，禁止自动重发"
+    mark_many(
+        Delivery.objects.filter(state="sending", updated_at__lt=now - timedelta(minutes=10)),
+        "unknown",
+        "进程中断，发送结果待核实，禁止自动重发",
     )
     expired = Registration.objects.filter(
         Q(expires_at__lte=now)
@@ -209,4 +253,7 @@ def cleanup():
         | Q(member__do_not_contact=True)
     )
     cancel_pending(expired, "报名或活动已过期")
+    ContactEvent.objects.filter(registration__in=expired).exclude(encrypted_note="").update(
+        encrypted_note=""
+    )
     expired.exclude(encrypted_value="", encrypted_chat="").update(encrypted_value="", encrypted_chat="")
