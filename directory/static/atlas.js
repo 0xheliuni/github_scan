@@ -14,6 +14,43 @@ $('#menu')?.addEventListener('click', () => document.body.classList.toggle('show
 $('#overlay')?.addEventListener('click', () => document.body.classList.remove('show-nav'));
 all('form[data-confirm]').forEach(f=>f.addEventListener('submit',e=>{if(!confirm(f.dataset.confirm))e.preventDefault()}));
 all('select[data-auto]').forEach(el => el.addEventListener('change', () => el.form.requestSubmit()));
+const summaries = all('.repo-summary');
+if (summaries.length) {
+  // Keep the full text in the link, and one floating copy outside the scrolling table.
+  const preview = document.createElement('div');
+  preview.className = 'repo-preview';
+  preview.setAttribute('aria-hidden', 'true');
+  const hide = () => preview.remove();
+  for (const summary of summaries) {
+    const link = summary.closest('a');
+    const show = () => {
+      const lines = [...summary.children];
+      if (!lines.some(el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)) return hide();
+      lines.forEach(el => el.removeAttribute('title'));
+      preview.replaceChildren(...lines.map(el => el.cloneNode(true)));
+      const rect = summary.getBoundingClientRect();
+      const width = document.documentElement.clientWidth;
+      preview.scrollTop = 0;
+      document.body.append(preview);
+      const beside = rect.right + preview.offsetWidth <= width - 12;
+      const below = innerHeight - rect.bottom;
+      preview.style.maxHeight = `${beside ? innerHeight - 24 : Math.max(rect.top, below) - 12}px`;
+      const left = beside ? rect.right : Math.min(rect.left, width - preview.offsetWidth - 12);
+      const top = beside ? Math.min(rect.top, innerHeight - preview.offsetHeight - 12)
+        : below >= rect.top ? rect.bottom : rect.top - preview.offsetHeight;
+      preview.style.left = `${scrollX + Math.max(12, left)}px`;
+      preview.style.top = `${scrollY + Math.max(12, top)}px`;
+    };
+    summary.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') show(); });
+    summary.addEventListener('pointerleave', e => { if (!preview.contains(e.relatedTarget)) hide(); });
+    link.addEventListener('focus', () => { if (link.matches(':focus-visible')) show(); });
+    link.addEventListener('blur', hide);
+  }
+  preview.addEventListener('pointerleave', hide);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+  summaries[0].closest('.table-wrap')?.addEventListener('scroll', hide);
+  window.addEventListener('resize', hide);
+}
 all('[data-copy]').forEach(el => el.addEventListener('click',async ()=>{
   const link= new URL(el.dataset.copy,location.href).href;
   try {

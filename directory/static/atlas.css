@@ -93,10 +93,15 @@ tbody tr:hover{background:#fafbff}
 .down{color:#ca5165}
 .repo{gap:12px;color:inherit}
 .repo b{font-size:14px;display:inline-block;max-width:clamp(165px,18vw,330px);overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
-.repo small{display:block;max-width:clamp(165px,18vw,330px);overflow:hidden;text-overflow:ellipsis;font-size:12px;margin-top:2px}
 .translation{display:block;margin-top:4px;font-size:13px;line-height:1.6;color:#445478;white-space:normal;overflow-wrap:anywhere;font-weight:400}
-.repo small.translation{margin-top:3px;overflow:visible}
-.repo small:has(+ .translation){white-space:normal;overflow-wrap:anywhere}
+.repo-summary{max-width:clamp(165px,18vw,330px);margin-top:2px}
+.repo-summary>small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;line-height:1.6;margin:0}
+.repo-summary>small:only-of-type{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;max-height:3.2em}
+/* The transparent border bridges the hover area between the summary and the card. */
+.repo-preview{position:absolute;top:0;left:0;z-index:5;width:max-content;max-width:min(506px,calc(100vw - 24px));overflow:auto;overflow-wrap:anywhere;padding:12px 16px;background:white padding-box;border:8px solid transparent;border-radius:18px;box-shadow:inset 0 0 0 1px var(--border);filter:drop-shadow(0 6px 12px #18213a21)}
+.repo-preview small{display:block;font-size:13px;line-height:1.65}
+.repo-preview small:first-child{color:var(--ink)}
+.repo-preview .translation{border-top:1px solid var(--border);padding-top:8px;margin-top:8px}
 .repo-ico{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;color:white;font-size:14px;font-weight:650;background:#30344f;letter-spacing:-.4px;flex-shrink:0}
 .c1{background:#118a76}.c2{background:#5962c8}.c3{background:#272d3a}.c4{background:#297bad}.c5{background:#7d57c4}.c6{background:#ce7943}
 .repo em{font-size:11px;font-style:normal;color:#167f60;margin-left:6px}
@@ -149,9 +154,9 @@ dt{color:var(--muted)}
 .steps p{font-size:13px}
 .wrap-gap{margin-top:18px}
 [hidden]{display:none!important}
-@media(min-width:1550px){:root{--side:240px}.stats>a{padding:23px 24px}.repo small,.repo b{max-width:330px}}
+@media(min-width:1550px){:root{--side:240px}.stats>a{padding:23px 24px}.repo-summary,.repo b{max-width:330px}}
 @media(max-width:1250px){:root{--side:186px}th,td{padding-inline:8px}.numeric+td:not(.numeric),.numeric+th:not(.numeric){padding-left:13px}.catalog .tags{max-width:117px}.stats>a{gap:11px;padding:17px 14px}.stat-ico{width:39px;height:39px}.brand{padding-inline:3px;font-size:19px}.stats{gap:11px}}
-@media(max-width:1080px){:root{--side:0px}aside{transform:translateX(-100%);width:220px;transition:.2s}#menu,.show-nav #overlay{display:flex}.show-nav aside{transform:none}.show-nav #overlay{position:fixed;inset:0;background:#10132d55;z-index:3;border:none;border-radius:0}.repo small,.repo b{max-width:215px}header{gap:5px}}
+@media(max-width:1080px){:root{--side:0px}aside{transform:translateX(-100%);width:220px;transition:.2s}#menu,.show-nav #overlay{display:flex}.show-nav aside{transform:none}.show-nav #overlay{position:fixed;inset:0;background:#10132d55;z-index:3;border:none;border-radius:0}.repo-summary,.repo b{max-width:215px}header{gap:5px}}
 @media(max-width:880px){.split,.steps{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.filters .search{flex:1 1 100%;max-width:none}.filters>.search+select{margin:0}.filters>select{min-width:85px;flex:1}.tabline>small{display:none}.stats>a{padding:13px 16px}.stats strong{font-size:21px}.stats small{font-size:12px}.catalog tr>:nth-child(6){display:none}.bars>div:nth-child(even):not(:last-child) small{display:none}}
 @media(max-width:740px){
 main{padding:19px 14px 35px}header{height:52px}
@@ -166,7 +171,7 @@ h1{font-size:23px}.intro{gap:13px;margin-bottom:18px}
 .catalog td:nth-child(3)::before{content:'★ ';color:#dc9d26}
 .catalog td:nth-child(5){grid-column:4;justify-self:end}
 .catalog .tags{max-width:96px;justify-content:flex-end}.catalog .tag:nth-child(n+2){display:none}
-.catalog .repo small,.catalog .repo b{max-width:calc(100vw - 160px)}
+.catalog .repo-summary,.catalog .repo b{max-width:calc(100vw - 160px)}
 .catalog .repo-ico{width:33px;height:33px}.catalog td{font-size:12px}
 .filters select{padding-left:8px;font-size:13px}.filters button{padding:7px 10px}
 .inline{gap:6px}.link-row>.inline input{flex:1;min-width:112px}.line{gap:9px}.inset{padding:0 14px}.pager{border-top:1px solid var(--border)}

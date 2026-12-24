@@ -23,7 +23,12 @@ call_command("seed_demo", verbosity=0)
 from directory.models import Project
 
 Project.objects.create(
-    pk=1, full_name="demo/project", description="A fast framework for building web applications."
+    pk=1,
+    full_name="demo/project",
+    description="A fast framework for building web applications. It includes a library of tools for developers.",
+)
+Project.objects.create(
+    pk=2, full_name="demo/chinese", description="面向开发者的开源项目和社区发现工具。" * 6
 )
 server = create_server(get_wsgi_application(), host="127.0.0.1", port=0)
 threading.Thread(target=server.run, daemon=True).start()
@@ -43,13 +48,31 @@ with sync_playwright() as pw:
         pg.on("dialog", lambda d: d.accept())
 
     watch(a)
-    a.goto("/?q=demo%2Fproject")
+    summary = a.locator(".repo-summary")
+    preview = a.locator(".repo-preview")
+    for name in ("chinese", "project"):
+        a.goto("/?q=demo%2F" + name)
+        lines = summary.locator("small").all_text_contents()
+        assert len(lines) == (1 if name == "chinese" else 2)
+        line_height = summary.locator("small").first.evaluate("el => parseFloat(getComputedStyle(el).lineHeight)")
+        assert abs(summary.bounding_box()["height"] - 2 * line_height) < 1
+        row = a.locator("tbody tr").bounding_box()
+        expect(preview).to_be_hidden()
+        summary.hover()
+        expect(preview.locator("small")).to_have_text(lines)
+        assert a.locator("tbody tr").bounding_box() == row
+        a.mouse.move(0, 0)
+        expect(preview).to_be_hidden()
     translated = a.locator(".repo .translation")
     expect(translated).to_be_visible()
     assert translated.inner_text().startswith("译文：")
     assert translated.bounding_box()["y"] > a.locator(".repo small").first.bounding_box()["y"]
     a.set_viewport_size({"width": 375, "height": 820})
     assert a.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    summary.hover()
+    expect(preview).to_be_in_viewport(ratio=1)
+    a.keyboard.press("Escape")
+    expect(preview).to_be_hidden()
     a.locator(".repo").click()
     expect(a.locator(".intro .translation")).to_be_visible()
     a.set_viewport_size({"width": 1440, "height": 990})

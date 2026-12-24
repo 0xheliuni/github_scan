@@ -34,7 +34,8 @@
 <tbody>{% for p in rows %}
 <tr><td><a class="repo" href="{% url 'project' p.id %}">
 <span class="repo-ico c{{ p.full_name|color }}">{{ p.full_name|repo_label }}</span>
-<div><b>{{ p.full_name }}</b>{% if demo and not p.sample %}<em>已同步</em>{% endif %}<small>{{ p.description|default:"暂无简介" }}</small>{% translation p.description %}</div></a></td>
+<div><b>{{ p.full_name }}</b>{% if demo and not p.sample %}<em>已同步</em>{% endif %}
+<div class="repo-summary"><small>{{ p.description|default:"暂无简介" }}</small>{% translation p.description %}</div></div></a></td>
 <td><span class="lang"><i style="background:{{ p.language|lang_color }}"></i>{{ p.language|default:"未知" }}</span></td>
 <td class="numeric"><b>{{ p.stars|num }}</b></td>
 <td class="numeric">{% if p.growth is None %}<span class="muted" title="缺少今日或 7 天前的快照">—</span>{% else %}<span class="{% if p.growth >= 0 %}up{% else %}down{% endif %}">{% if p.growth > 0 %}+{% endif %}{{ p.growth|num }}</span>{% endif %}</td>
